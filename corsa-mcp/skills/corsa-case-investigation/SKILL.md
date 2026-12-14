@@ -3,8 +3,9 @@ name: corsa-case-investigation
 description: >
   Investigate compliance work in a Corsa platform through the Corsa MCP server: an alert, a case, a
   client's risk, a flagged or frozen transaction, a screening match, what is on a list, a rule, or the
-  alerts in an analyst's queue. Use when the user asks about records in their Corsa platform and the
-  Corsa MCP server (`corsa` or `corsa-eu`) is connected.
+  alerts in an analyst's queue. Use whenever the user asks about records in their Corsa platform and
+  any Corsa MCP server is connected (`api.corsa.finance` or `api.eu.corsa.finance`): the plugin's
+  `corsa` or `corsa-eu`, or a server the user added under another name.
 ---
 
 # Corsa case investigation
