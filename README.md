@@ -39,10 +39,11 @@ The plugin adds two servers: `corsa` (US, `https://api.corsa.finance/v1/mcp`) an
 
 | Problem | What to do |
 |---|---|
+| Sign-in fails with a callback URL mismatch (Claude Code) | Update the plugin: its servers sign in on port 47320, the only local callback Corsa allows. A server you added yourself needs `--callback-port 47320` (see below). |
 | `401` or the sign-in fails | You may be signing in to the other region's server. Use `corsa` for app.corsa.finance and `corsa-eu` for app.eu.corsa.finance. |
-| You belong to several platforms and see the wrong one | Add `?platform=<your platform id>` to the server URL. **Settings › Developers › Copilot MCP** in Corsa shows the URL with it filled in. |
+| You belong to several platforms and see the wrong one, or want fewer toolsets | The plugin's server URLs are overwritten on every plugin update, so add your own server instead and disable the plugin's. Claude Code: `claude mcp add --scope user --transport http --callback-port 47320 corsa-mine "https://api.corsa.finance/v1/mcp?platform=<your platform id>"`. Cursor: add the same URL to `~/.cursor/mcp.json`. **Settings › Developers › Copilot MCP** in Corsa shows the URL with `platform` filled in. |
 | `403` or no tools are listed | The MCP server isn't turned on for your platform, or your role can't read that data. Ask your platform owner. |
-| A tool you expect is missing | Your platform owner chooses the allowed toolsets. A connection can narrow them with `?toolsets=`. |
+| A tool you expect is missing | Your platform owner chooses the allowed toolsets. A server of your own can narrow them with `?toolsets=`. |
 
 ## Installation
 
