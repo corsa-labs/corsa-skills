@@ -51,7 +51,9 @@ and transactions (by their fields), `find_records` for lists, rules, external ru
 templates and workflow definitions (by name), `lookup_transactions_by_hash` for an on-chain hash.
 A user's id comes from another answer (an alert's or case's assignee, the actor in
 `search_audit_log`), then `get_entity` reads the user; there is no search by a person's name. Don't
-guess an id.
+guess an id. If `find_records` isn't in your tool list, or `get_entity` rejects `include: ["items"]`,
+the server doesn't serve them yet: ask the user for the record's id (shown in the Corsa app) rather
+than calling `ask_corsa`.
 
 ## ask_corsa is the last option
 
