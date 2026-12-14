@@ -47,9 +47,11 @@ tool you don't have; the platform may not allow every toolset.
 
 Tools that read one record take a Corsa id (a UUID) or the platform's own referenceId, **never a
 name**. When the user gives a name, find the id first: `search_entities` for alerts, cases, clients
-and transactions (by their fields), `find_records` for lists, rules, rule templates, workflow
-definitions and users (by name), `lookup_transactions_by_hash` for an on-chain hash. Don't guess an
-id.
+and transactions (by their fields), `find_records` for lists, rules, external rules, rule
+templates and workflow definitions (by name), `lookup_transactions_by_hash` for an on-chain hash.
+A user's id comes from another answer (an alert's or case's assignee, the actor in
+`search_audit_log`), then `get_entity` reads the user; there is no search by a person's name. Don't
+guess an id.
 
 ## ask_corsa is the last option
 
