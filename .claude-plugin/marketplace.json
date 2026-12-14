@@ -1,0 +1,19 @@
+{
+  "name": "corsa-skills",
+  "owner": {
+    "name": "Corsa Labs",
+    "email": "support@corsa.finance"
+  },
+  "metadata": {
+    "description": "Corsa plugins for Claude Code"
+  },
+  "plugins": [
+    {
+      "name": "corsa-mcp",
+      "source": "./corsa-mcp",
+      "description": "Connect to your Corsa platform through the Corsa MCP server (US and EU) and investigate alerts, cases, clients and transactions",
+      "category": "productivity",
+      "keywords": ["compliance", "aml", "kyc", "transaction-monitoring", "investigation", "mcp"]
+    }
+  ]
+}
