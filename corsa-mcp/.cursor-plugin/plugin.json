@@ -1,0 +1,15 @@
+{
+  "name": "corsa-mcp",
+  "displayName": "Corsa MCP",
+  "description": "Connect Cursor to your Corsa platform through the Corsa MCP server (US and EU), with a skill for investigating alerts, cases, clients and transactions",
+  "version": "1.0.0",
+  "author": { "name": "Corsa Labs", "email": "support@corsa.finance" },
+  "homepage": "https://docs.corsa.finance/api/mcp-server",
+  "repository": "https://github.com/corsa-labs/corsa-skills",
+  "license": "MIT",
+  "privacyPolicyUrl": "https://corsa.finance/privacy-policy",
+  "keywords": ["compliance", "aml", "kyc", "transaction-monitoring", "investigation", "mcp"],
+  "logo": "assets/logo.svg",
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json"
+}

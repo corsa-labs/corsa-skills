@@ -6,6 +6,7 @@ AI skills for integrating with the [Corsa](https://corsa.finance) compliance pla
 
 | Skill | Status | Description |
 |-------|--------|-------------|
+| **corsa-mcp** (plugin) | Available | Connects your AI tool to your Corsa platform through the Corsa MCP server, with the **corsa-case-investigation** skill for alerts, cases, clients and transactions |
 | **corsa-integration** | Available | Full API integration guide — SDK setup, authentication, data ingestion, webhooks |
 | **corsa-webhook-debugging** | Available | Debug webhook delivery, signature verification, and event handling |
 | **corsa-rule-authoring** | Available | Create and manage compliance rules via the SDK — conditions, aggregations, actions, evaluation |
@@ -14,6 +15,34 @@ AI skills for integrating with the [Corsa](https://corsa.finance) compliance pla
 | **corsa-data-pipeline** | Available | Build production data pipelines — backfill, real-time sync, entity mapping |
 | **corsa-workflow-authoring** | Available | Author no-code compliance workflows — triggers, node trees, conditions, variables, and deployment via workflow-builder MCP tools or REST API |
 | **corsa-workflow-scoping** | Available | Translate a compliance policy into a workflow description grounded in real Corsa workflow capabilities |
+
+## Corsa MCP plugin
+
+The **corsa-mcp** plugin connects Cursor or Claude Code to your live Corsa platform through the read-only [Corsa MCP server](https://docs.corsa.finance/api/mcp-server), and adds the **corsa-case-investigation** skill. Your platform must have the MCP server turned on; ask your Corsa contact if it isn't.
+
+### Install
+
+- **Claude Code:**
+
+  ```
+  /plugin marketplace add corsa-labs/corsa-skills
+  /plugin install corsa-mcp@corsa-skills
+  ```
+
+- **Cursor:** install **Corsa MCP** from the [Cursor Marketplace](https://cursor.com/marketplace).
+
+### Choose your region and sign in
+
+The plugin adds two servers: `corsa` (US, `https://api.corsa.finance/v1/mcp`) and `corsa-eu` (EU, `https://api.eu.corsa.finance/v1/mcp`). Sign in to the one for your region (in Claude Code run `/mcp`; in Cursor open **Settings › MCP**) and disable the other. Sign-in uses OAuth with your Corsa user, and you see what your Corsa role allows.
+
+### Troubleshooting
+
+| Problem | What to do |
+|---|---|
+| `401` or the sign-in fails | You may be signing in to the other region's server. Use `corsa` for app.corsa.finance and `corsa-eu` for app.eu.corsa.finance. |
+| You belong to several platforms and see the wrong one | Add `?platform=<your platform id>` to the server URL. **Settings › Developers › Copilot MCP** in Corsa shows the URL with it filled in. |
+| `403` or no tools are listed | The MCP server isn't turned on for your platform, or your role can't read that data. Ask your platform owner. |
+| A tool you expect is missing | Your platform owner chooses the allowed toolsets. A connection can narrow them with `?toolsets=`. |
 
 ## Installation
 
