@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Cursor beforeMCPExecution hook for Corsa write and spend tools.
-// Answers `permission: "ask"` before each call and `"deny"` for a bulk call without a
-// preview_token. For any other tool it answers `{}` (no permission), so Cursor's own
+// Answers `permission: "ask"` for a call that carries a confirm_token (the one that runs the
+// change) and `"deny"` for a bulk call without a preview_token. The first call of the confirm
+// round trip (no confirm_token) and any other tool get `{}` (no permission), so Cursor's own
 // approval flow applies.
 //
 // Cursor's input carries the tool name and either the server's `url` (HTTP servers) or

@@ -1,5 +1,5 @@
 {
-  "description": "corsa-mcp: ask before Corsa write and spend tools, refuse bulk calls without a preview_token, and tell the agent which Corsa servers are configured. Tool names come from hooks/corsa-tools.json.",
+  "description": "corsa-mcp: ask before a Corsa write or spend call that carries a confirm_token, refuse bulk calls without a preview_token, and tell the agent which Corsa servers are configured. Tool names come from hooks/corsa-tools.json.",
   "hooks": {
     "SessionStart": [
       {

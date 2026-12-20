@@ -46,17 +46,27 @@ function pluginCopy() {
 
 // --- Claude Code PreToolUse ------------------------------------------------------------
 
-test('claude: asks before a write tool on the plugin US server', () => {
-  const out = claude('mcp__plugin_corsa-mcp_corsa__update_alert', { alertId: 'a1', status: 'CLOSED' });
+const T = { confirm_token: 'ct-1' };
+
+test('claude: the first call of a write tool (no confirm_token) passes through', () => {
+  assert.equal(claude('mcp__plugin_corsa-mcp_corsa__update_alert', { alertId: 'a1', status: 'CLOSED' }), null);
+  assert.equal(claude('mcp__plugin_corsa-mcp_corsa-eu__screen_wallet', { address: '0xabc' }), null);
+  assert.equal(claude('mcp__plugin_corsa-mcp_corsa__add_note', { text: 'x', confirm_token: '' }), null);
+  assert.equal(claude('mcp__plugin_corsa-mcp_corsa__add_note', { text: 'x', confirm_token: '  ' }), null);
+});
+
+test('claude: asks before a write tool call with a confirm_token on the plugin US server', () => {
+  const out = claude('mcp__plugin_corsa-mcp_corsa__update_alert', { alertId: 'a1', status: 'CLOSED', ...T });
   assert.equal(out.hookEventName, 'PreToolUse');
   assert.equal(out.permissionDecision, 'ask');
   assert.match(out.permissionDecisionReason, /update_alert/);
   assert.match(out.permissionDecisionReason, /write tool/);
   assert.match(out.permissionDecisionReason, /corsa \(US, api\.corsa\.finance\)/);
+  assert.match(out.permissionDecisionReason, /runs the change now/);
 });
 
-test('claude: asks before a spend tool on the plugin EU server', () => {
-  const out = claude('mcp__plugin_corsa-mcp_corsa-eu__screen_wallet', { address: '0xabc' });
+test('claude: asks before a spend tool call with a confirm_token on the plugin EU server', () => {
+  const out = claude('mcp__plugin_corsa-mcp_corsa-eu__screen_wallet', { address: '0xabc', ...T });
   assert.equal(out.permissionDecision, 'ask');
   assert.match(out.permissionDecisionReason, /screen_wallet/);
   assert.match(out.permissionDecisionReason, /spend tool/);
@@ -64,37 +74,36 @@ test('claude: asks before a spend tool on the plugin EU server', () => {
 });
 
 test('claude: asks on a server the user added as corsa', () => {
-  assert.equal(claude('mcp__corsa__add_note', { text: 'x' }).permissionDecision, 'ask');
+  assert.equal(claude('mcp__corsa__add_note', { text: 'x', ...T }).permissionDecision, 'ask');
+  assert.equal(claude('mcp__corsa__add_note', { text: 'x' }), null);
 });
 
-test('claude: a call carrying a confirm_token still asks, and says so', () => {
-  const out = claude('mcp__plugin_corsa-mcp_corsa__create_case', { confirm_token: 'tok' });
-  assert.equal(out.permissionDecision, 'ask');
-  assert.match(out.permissionDecisionReason, /confirm_token/);
-});
-
-test('claude: denies a bulk tool without a preview_token', () => {
-  for (const input of [{}, { preview_token: '' }, { preview_token: '  ' }, { preview_token: 42 }]) {
-    const out = claude('mcp__plugin_corsa-mcp_corsa__bulk_update_alerts', { filter: {}, ...input });
-    assert.equal(out.permissionDecision, 'deny');
-    assert.match(out.permissionDecisionReason, /preview_bulk_change/);
+test('claude: denies a bulk tool without a preview_token, on either call', () => {
+  for (const confirm of [{}, T]) {
+    for (const input of [{}, { preview_token: '' }, { preview_token: '  ' }, { preview_token: 42 }]) {
+      const out = claude('mcp__plugin_corsa-mcp_corsa__bulk_update_alerts', { filter: {}, ...input, ...confirm });
+      assert.equal(out.permissionDecision, 'deny');
+      assert.match(out.permissionDecisionReason, /preview_bulk_change/);
+    }
   }
 });
 
-test('claude: asks before a bulk tool with a preview_token', () => {
-  const out = claude('mcp__plugin_corsa-mcp_corsa-eu__bulk_update_cases', { preview_token: 'p1' });
+test('claude: a bulk tool with a preview_token passes the first call and asks on the confirmed one', () => {
+  assert.equal(claude('mcp__plugin_corsa-mcp_corsa-eu__bulk_update_cases', { preview_token: 'p1' }), null);
+  const out = claude('mcp__plugin_corsa-mcp_corsa-eu__bulk_update_cases', { preview_token: 'p1', ...T });
   assert.equal(out.permissionDecision, 'ask');
 });
 
 test('claude: passes through reads, other servers and other tools', () => {
-  assert.equal(claude('mcp__plugin_corsa-mcp_corsa__get_entity', { id: 'x' }), null);
-  assert.equal(claude('mcp__plugin_corsa-mcp_corsa__preview_bulk_change', {}), null);
-  assert.equal(claude('mcp__other__update_alert', {}), null);
-  assert.equal(claude('mcp__plugin_other_corsa__update_alert', {}), null);
+  // With a confirm_token, so only the tool or the server decides.
+  assert.equal(claude('mcp__plugin_corsa-mcp_corsa__get_entity', { id: 'x', ...T }), null);
+  assert.equal(claude('mcp__plugin_corsa-mcp_corsa__preview_bulk_change', { ...T }), null);
+  assert.equal(claude('mcp__other__update_alert', { ...T }), null);
+  assert.equal(claude('mcp__plugin_other_corsa__update_alert', { ...T }), null);
   assert.equal(claude('Bash', { command: 'ls' }), null);
 });
 
-test('claude: asks when the tool list cannot be read', () => {
+test('claude: asks on every matched call when the tool list cannot be read', () => {
   const dir = pluginCopy();
   writeFileSync(join(dir, 'corsa-tools.json'), '{ not json');
   const out = JSON.parse(
@@ -151,48 +160,53 @@ test('claude: SessionStart names the servers and the confirm round trip', () => 
   assert.match(ctx, /sandbox or production/);
   assert.match(ctx, /corsa:\/\/platform\/profile/);
   assert.match(ctx, /preview_bulk_change/);
+  assert.match(ctx, /ask them in chat/);
+  assert.match(ctx, /Claude Code shows the user a permission prompt for that call with the token/);
 });
 
 // --- Cursor ----------------------------------------------------------------------------
 
-test('cursor: asks before a write tool on a Corsa URL', () => {
-  const out = cursor({
-    tool_name: 'update_alert',
-    tool_input: JSON.stringify({ alertId: 'a1' }),
-    url: 'https://api.corsa.finance/v1/mcp?platform=p1',
-  });
+test('cursor: the first call passes through, the confirmed call asks, on a Corsa URL', () => {
+  const url = 'https://api.corsa.finance/v1/mcp?platform=p1';
+  assert.deepEqual(cursor({ tool_name: 'update_alert', tool_input: JSON.stringify({ alertId: 'a1' }), url }), {});
+  const out = cursor({ tool_name: 'update_alert', tool_input: JSON.stringify({ alertId: 'a1', ...T }), url });
   assert.equal(out.permission, 'ask');
+  assert.match(out.user_message, /runs the change now/);
   assert.match(out.user_message, /update_alert/);
   assert.match(out.agent_message, /Corsa US/);
 });
 
-test('cursor: denies a bulk tool without a preview_token, asks with one', () => {
+test('cursor: denies a bulk tool without a preview_token on either call, asks once confirmed', () => {
   const url = 'https://api.eu.corsa.finance/v1/mcp';
   assert.equal(cursor({ tool_name: 'bulk_update_cases', tool_input: '{}', url }).permission, 'deny');
+  assert.equal(cursor({ tool_name: 'bulk_update_cases', tool_input: JSON.stringify(T), url }).permission, 'deny');
+  assert.deepEqual(cursor({ tool_name: 'bulk_update_cases', tool_input: JSON.stringify({ preview_token: 'p' }), url }), {});
   assert.equal(
-    cursor({ tool_name: 'bulk_update_cases', tool_input: JSON.stringify({ preview_token: 'p' }), url }).permission,
+    cursor({ tool_name: 'bulk_update_cases', tool_input: JSON.stringify({ preview_token: 'p', ...T }), url }).permission,
     'ask',
   );
-  assert.equal(cursor({ tool_name: 'bulk_update_cases', tool_input: { preview_token: 'p' }, url }).permission, 'ask');
+  assert.equal(cursor({ tool_name: 'bulk_update_cases', tool_input: { preview_token: 'p', ...T }, url }).permission, 'ask');
 });
 
 test('cursor: asks for a prefixed name without a URL', () => {
-  assert.equal(cursor({ tool_name: 'corsa-eu:screen_subject', tool_input: '{}' }).permission, 'ask');
-  assert.equal(cursor({ tool_name: 'mcp__plugin_corsa-mcp_corsa__add_note', tool_input: '{}' }).permission, 'ask');
+  assert.equal(cursor({ tool_name: 'corsa-eu:screen_subject', tool_input: JSON.stringify(T) }).permission, 'ask');
+  assert.equal(cursor({ tool_name: 'mcp__plugin_corsa-mcp_corsa__add_note', tool_input: JSON.stringify(T) }).permission, 'ask');
 });
 
 test('cursor: passes through reads, other servers and stdio servers', () => {
   const url = 'https://api.corsa.finance/v1/mcp';
   assert.deepEqual(cursor({ tool_name: 'get_entity', tool_input: '{}', url }), {});
-  assert.deepEqual(cursor({ tool_name: 'update_alert', tool_input: '{}', url: 'https://mcp.example.com/mcp' }), {});
-  assert.deepEqual(cursor({ tool_name: 'update_alert', tool_input: '{}', command: 'npx some-server' }), {});
-  assert.deepEqual(cursor({ tool_name: 'other:update_alert', tool_input: '{}', url: 'https://x.example/mcp' }), {});
+  const t = JSON.stringify(T);
+  assert.deepEqual(cursor({ tool_name: 'get_entity', tool_input: t, url }), {});
+  assert.deepEqual(cursor({ tool_name: 'update_alert', tool_input: t, url: 'https://mcp.example.com/mcp' }), {});
+  assert.deepEqual(cursor({ tool_name: 'update_alert', tool_input: t, command: 'npx some-server' }), {});
+  assert.deepEqual(cursor({ tool_name: 'other:update_alert', tool_input: t, url: 'https://x.example/mcp' }), {});
 });
 
 test('cursor: sessionStart returns additional_context', () => {
   const out = JSON.parse(run('cursor-session-start.mjs', { hook_event_name: 'sessionStart' }));
   assert.match(out.additional_context, /api\.eu\.corsa\.finance/);
-  assert.match(out.additional_context, /Cursor also asks/);
+  assert.match(out.additional_context, /Cursor shows the user a permission prompt for that call with the token/);
 });
 
 // --- corsa-tools.json check ------------------------------------------------------------
