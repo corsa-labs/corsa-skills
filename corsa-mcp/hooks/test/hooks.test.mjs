@@ -1,0 +1,236 @@
+// Tests for the corsa-mcp hooks: run each script the way the client does, with sample
+// stdin JSON, and check what it prints.
+//
+//   node --test corsa-mcp/hooks/test/
+
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { checkHooks } from '../check-corsa-tools.mjs';
+import { claudeMatcher, loadTools, validateTools } from '../lib.mjs';
+
+const HOOKS = join(dirname(fileURLToPath(import.meta.url)), '..');
+const PLUGIN = join(HOOKS, '..');
+
+function run(script, input, { dir = HOOKS } = {}) {
+  const res = spawnSync(process.execPath, [join(dir, script)], {
+    input: typeof input === 'string' ? input : JSON.stringify(input),
+    encoding: 'utf8',
+  });
+  assert.equal(res.status, 0, `${script} exited ${res.status}: ${res.stderr}`);
+  return res.stdout.trim();
+}
+
+const claude = (tool_name, tool_input = {}) => {
+  const out = run('claude-pre-tool-use.mjs', {
+    session_id: 's1',
+    hook_event_name: 'PreToolUse',
+    tool_name,
+    tool_input,
+  });
+  return out ? JSON.parse(out).hookSpecificOutput : null;
+};
+
+const cursor = (event) => JSON.parse(run('cursor-before-mcp.mjs', { hook_event_name: 'beforeMCPExecution', ...event }));
+
+// A copy of the plugin to break on purpose.
+function pluginCopy() {
+  const dir = mkdtempSync(join(tmpdir(), 'corsa-mcp-hooks-'));
+  cpSync(PLUGIN, dir, { recursive: true });
+  return join(dir, 'hooks');
+}
+
+// --- Claude Code PreToolUse ------------------------------------------------------------
+
+test('claude: asks before a write tool on the plugin US server', () => {
+  const out = claude('mcp__plugin_corsa-mcp_corsa__update_alert', { alertId: 'a1', status: 'CLOSED' });
+  assert.equal(out.hookEventName, 'PreToolUse');
+  assert.equal(out.permissionDecision, 'ask');
+  assert.match(out.permissionDecisionReason, /update_alert/);
+  assert.match(out.permissionDecisionReason, /write tool/);
+  assert.match(out.permissionDecisionReason, /corsa \(US, api\.corsa\.finance\)/);
+});
+
+test('claude: asks before a spend tool on the plugin EU server', () => {
+  const out = claude('mcp__plugin_corsa-mcp_corsa-eu__screen_wallet', { address: '0xabc' });
+  assert.equal(out.permissionDecision, 'ask');
+  assert.match(out.permissionDecisionReason, /screen_wallet/);
+  assert.match(out.permissionDecisionReason, /spend tool/);
+  assert.match(out.permissionDecisionReason, /corsa-eu \(EU, api\.eu\.corsa\.finance\)/);
+});
+
+test('claude: asks on a server the user added as corsa', () => {
+  assert.equal(claude('mcp__corsa__add_note', { text: 'x' }).permissionDecision, 'ask');
+});
+
+test('claude: a call carrying a confirm_token still asks, and says so', () => {
+  const out = claude('mcp__plugin_corsa-mcp_corsa__create_case', { confirm_token: 'tok' });
+  assert.equal(out.permissionDecision, 'ask');
+  assert.match(out.permissionDecisionReason, /confirm_token/);
+});
+
+test('claude: denies a bulk tool without a preview_token', () => {
+  for (const input of [{}, { preview_token: '' }, { preview_token: '  ' }, { preview_token: 42 }]) {
+    const out = claude('mcp__plugin_corsa-mcp_corsa__bulk_update_alerts', { filter: {}, ...input });
+    assert.equal(out.permissionDecision, 'deny');
+    assert.match(out.permissionDecisionReason, /preview_bulk_change/);
+  }
+});
+
+test('claude: asks before a bulk tool with a preview_token', () => {
+  const out = claude('mcp__plugin_corsa-mcp_corsa-eu__bulk_update_cases', { preview_token: 'p1' });
+  assert.equal(out.permissionDecision, 'ask');
+});
+
+test('claude: passes through reads, other servers and other tools', () => {
+  assert.equal(claude('mcp__plugin_corsa-mcp_corsa__get_entity', { id: 'x' }), null);
+  assert.equal(claude('mcp__plugin_corsa-mcp_corsa__preview_bulk_change', {}), null);
+  assert.equal(claude('mcp__other__update_alert', {}), null);
+  assert.equal(claude('mcp__plugin_other_corsa__update_alert', {}), null);
+  assert.equal(claude('Bash', { command: 'ls' }), null);
+});
+
+test('claude: asks when the tool list cannot be read', () => {
+  const dir = pluginCopy();
+  writeFileSync(join(dir, 'corsa-tools.json'), '{ not json');
+  const out = JSON.parse(
+    run('claude-pre-tool-use.mjs', { tool_name: 'mcp__plugin_corsa-mcp_corsa__update_alert', tool_input: {} }, { dir }),
+  ).hookSpecificOutput;
+  assert.equal(out.permissionDecision, 'ask');
+  assert.match(out.permissionDecisionReason, /could not read its tool list/);
+});
+
+test('claude: the hook command asks when node is missing', (t) => {
+  if (['/usr/bin/node', '/bin/node'].some(existsSync)) return t.skip('node is on the system PATH');
+  const config = JSON.parse(readFileSync(join(HOOKS, 'claude-code.json'), 'utf8'));
+  const command = config.hooks.PreToolUse[0].hooks[0].command;
+  const res = spawnSync('/bin/sh', ['-c', command], {
+    input: JSON.stringify({ tool_name: 'mcp__plugin_corsa-mcp_corsa__update_alert' }),
+    encoding: 'utf8',
+    env: { PATH: '/usr/bin:/bin', CLAUDE_PLUGIN_ROOT: PLUGIN },
+  });
+  assert.equal(res.status, 0);
+  assert.equal(JSON.parse(res.stdout).hookSpecificOutput.permissionDecision, 'ask');
+});
+
+test('claude: the PreToolUse matcher selects exactly the listed tools on Corsa servers', () => {
+  const matcher = new RegExp(claudeMatcher(loadTools()));
+  for (const name of [
+    'mcp__plugin_corsa-mcp_corsa__update_alert',
+    'mcp__plugin_corsa-mcp_corsa-eu__start_deep_research',
+    'mcp__corsa__bulk_update_cases',
+    'mcp__corsa-eu__set_client_tags',
+  ]) {
+    assert.ok(matcher.test(name), name);
+  }
+  for (const name of [
+    'mcp__plugin_corsa-mcp_corsa__get_entity',
+    'mcp__plugin_corsa-mcp_corsa__update_alert_x',
+    'mcp__corsa-mine__update_alert',
+    'mcp__other__update_alert',
+    'Bash',
+  ]) {
+    assert.ok(!matcher.test(name), name);
+  }
+});
+
+// --- Claude Code SessionStart ----------------------------------------------------------
+
+test('claude: SessionStart names the servers and the confirm round trip', () => {
+  const out = JSON.parse(run('claude-session-start.mjs', { hook_event_name: 'SessionStart', source: 'startup' }));
+  const ctx = out.hookSpecificOutput.additionalContext;
+  assert.equal(out.hookSpecificOutput.hookEventName, 'SessionStart');
+  assert.match(ctx, /`corsa` \(US, api\.corsa\.finance\)/);
+  assert.match(ctx, /`corsa-eu` \(EU, api\.eu\.corsa\.finance\)/);
+  assert.match(ctx, /confirmation_required/);
+  assert.match(ctx, /confirm_token/);
+  assert.match(ctx, /sandbox or production/);
+  assert.match(ctx, /corsa:\/\/platform\/profile/);
+  assert.match(ctx, /preview_bulk_change/);
+});
+
+// --- Cursor ----------------------------------------------------------------------------
+
+test('cursor: asks before a write tool on a Corsa URL', () => {
+  const out = cursor({
+    tool_name: 'update_alert',
+    tool_input: JSON.stringify({ alertId: 'a1' }),
+    url: 'https://api.corsa.finance/v1/mcp?platform=p1',
+  });
+  assert.equal(out.permission, 'ask');
+  assert.match(out.user_message, /update_alert/);
+  assert.match(out.agent_message, /Corsa US/);
+});
+
+test('cursor: denies a bulk tool without a preview_token, asks with one', () => {
+  const url = 'https://api.eu.corsa.finance/v1/mcp';
+  assert.equal(cursor({ tool_name: 'bulk_update_cases', tool_input: '{}', url }).permission, 'deny');
+  assert.equal(
+    cursor({ tool_name: 'bulk_update_cases', tool_input: JSON.stringify({ preview_token: 'p' }), url }).permission,
+    'ask',
+  );
+  assert.equal(cursor({ tool_name: 'bulk_update_cases', tool_input: { preview_token: 'p' }, url }).permission, 'ask');
+});
+
+test('cursor: asks for a prefixed name without a URL', () => {
+  assert.equal(cursor({ tool_name: 'corsa-eu:screen_subject', tool_input: '{}' }).permission, 'ask');
+  assert.equal(cursor({ tool_name: 'mcp__plugin_corsa-mcp_corsa__add_note', tool_input: '{}' }).permission, 'ask');
+});
+
+test('cursor: passes through reads, other servers and stdio servers', () => {
+  const url = 'https://api.corsa.finance/v1/mcp';
+  assert.deepEqual(cursor({ tool_name: 'get_entity', tool_input: '{}', url }), {});
+  assert.deepEqual(cursor({ tool_name: 'update_alert', tool_input: '{}', url: 'https://mcp.example.com/mcp' }), {});
+  assert.deepEqual(cursor({ tool_name: 'update_alert', tool_input: '{}', command: 'npx some-server' }), {});
+  assert.deepEqual(cursor({ tool_name: 'other:update_alert', tool_input: '{}', url: 'https://x.example/mcp' }), {});
+});
+
+test('cursor: sessionStart returns additional_context', () => {
+  const out = JSON.parse(run('cursor-session-start.mjs', { hook_event_name: 'sessionStart' }));
+  assert.match(out.additional_context, /api\.eu\.corsa\.finance/);
+  assert.match(out.additional_context, /Cursor also asks/);
+});
+
+// --- corsa-tools.json check ------------------------------------------------------------
+
+test('check: the committed tool list and matchers are consistent', () => {
+  assert.deepEqual(checkHooks(), []);
+});
+
+test('check: every bulk tool must be a write tool', () => {
+  assert.deepEqual(validateTools({ write: ['update_alert'], spend: [], bulk: ['bulk_update_alerts'] }), [
+    'bulk tool bulk_update_alerts is not in "write"',
+  ]);
+});
+
+test('check: rejects bad shapes, duplicates and overlaps', () => {
+  assert.ok(validateTools([]).length);
+  assert.ok(validateTools({ write: 'x', spend: [], bulk: [] }).length);
+  assert.ok(validateTools({ write: ['a', 'a'], spend: [], bulk: [] }).some((e) => /twice/.test(e)));
+  assert.ok(validateTools({ write: ['a'], spend: ['a'], bulk: [] }).some((e) => /both/.test(e)));
+  assert.ok(validateTools({ write: ['Bad-Name'], spend: [], bulk: [] }).some((e) => /invalid/.test(e)));
+  assert.ok(validateTools({ write: ['a'], spend: [], bulk: [], extra: [] }).some((e) => /unknown key/.test(e)));
+});
+
+test('check: a stale matcher fails, and --fix rewrites it', () => {
+  const dir = pluginCopy();
+  const tools = JSON.parse(readFileSync(join(dir, 'corsa-tools.json'), 'utf8'));
+  tools.write.push('close_alert');
+  writeFileSync(join(dir, 'corsa-tools.json'), JSON.stringify(tools));
+  const problems = checkHooks(dir);
+  assert.equal(problems.length, 2);
+  assert.match(problems.join('\n'), /out of date/);
+  assert.deepEqual(checkHooks(dir, { fix: true }), []);
+  assert.deepEqual(checkHooks(dir), []);
+  assert.match(readFileSync(join(dir, 'claude-code.json'), 'utf8'), /close_alert/);
+});
+
+test('check: an invalid tool list fails the check', () => {
+  const dir = pluginCopy();
+  writeFileSync(join(dir, 'corsa-tools.json'), JSON.stringify({ write: [], spend: ['screen_wallet'], bulk: ['bulk_x'] }));
+  assert.match(checkHooks(dir).join('\n'), /bulk tool bulk_x is not in "write"/);
+});

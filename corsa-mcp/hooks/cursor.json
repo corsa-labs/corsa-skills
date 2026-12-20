@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "hooks": {
+    "sessionStart": [
+      {
+        "command": "node \"${CURSOR_PLUGIN_ROOT}/hooks/cursor-session-start.mjs\""
+      }
+    ],
+    "beforeMCPExecution": [
+      {
+        "command": "node \"${CURSOR_PLUGIN_ROOT}/hooks/cursor-before-mcp.mjs\"",
+        "matcher": "^MCP:(.*[:_.])?(update_alert|bulk_update_alerts|record_screening_decision|create_case|update_case|bulk_update_cases|link_entities|add_note|update_checklist_item|set_client_tags|screen_subject|screen_wallet|start_deep_research)$"
+      }
+    ]
+  }
+}

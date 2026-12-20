@@ -1,11 +1,12 @@
 {
   "name": "corsa-mcp",
   "description": "Connect Claude Code to your Corsa platform through the Corsa MCP server (US and EU), with a skill for investigating alerts, cases, clients and transactions",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": { "name": "Corsa Labs", "email": "support@corsa.finance" },
   "homepage": "https://docs.corsa.finance/api/mcp-server",
   "repository": "https://github.com/corsa-labs/corsa-skills",
   "license": "MIT",
   "privacyPolicyUrl": "https://corsa.finance/privacy-policy",
-  "keywords": ["compliance", "aml", "kyc", "transaction-monitoring", "investigation", "mcp"]
+  "keywords": ["compliance", "aml", "kyc", "transaction-monitoring", "investigation", "mcp"],
+  "hooks": "./hooks/claude-code.json"
 }
