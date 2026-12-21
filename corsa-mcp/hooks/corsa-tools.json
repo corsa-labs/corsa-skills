@@ -1,0 +1,17 @@
+{
+  "$comment": "Corsa MCP tools that change records (write) or use paid credits (spend). The hooks ask the user before each one runs; bulk tools also need a preview_token from preview_bulk_change. Every bulk tool must also be a write tool. After editing, run: node corsa-mcp/hooks/check-corsa-tools.mjs --fix",
+  "write": [
+    "update_alert",
+    "bulk_update_alerts",
+    "record_screening_decision",
+    "create_case",
+    "update_case",
+    "bulk_update_cases",
+    "link_entities",
+    "add_note",
+    "update_checklist_item",
+    "set_client_tags"
+  ],
+  "spend": ["screen_subject", "screen_wallet", "start_deep_research"],
+  "bulk": ["bulk_update_alerts", "bulk_update_cases"]
+}
