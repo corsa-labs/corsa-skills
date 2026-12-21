@@ -25,17 +25,19 @@ function emit(result) {
   );
 }
 
-const event = await readStdinJson();
-const parsed = parseClaudeToolName(event.tool_name);
-if (parsed) {
+function check(event) {
+  const parsed = parseClaudeToolName(event.tool_name);
+  if (!parsed) return null;
   const label = parsed.known ? serverLabel(parsed.server) : parsed.server;
   let tools;
   try {
     tools = loadTools();
   } catch (error) {
-    emit(fallbackAsk(parsed.tool, label, error));
-    process.exit(0);
+    return fallbackAsk(parsed.tool, label, error);
   }
   const input = event.tool_input ?? {};
-  emit(parsed.known ? decide(tools, parsed.tool, input, label) : decideOther(tools, parsed.tool, input, label));
+  return parsed.known ? decide(tools, parsed.tool, input, label) : decideOther(tools, parsed.tool, input, label);
 }
+
+// No process.exit: the process ends once stdout has flushed, so the decision is never cut off on a pipe.
+emit(check(await readStdinJson()));

@@ -13,11 +13,13 @@
 // Switch back to "ask" once Cursor applies it. The hook fails closed (cursor.json).
 //
 // Cursor's input carries the tool name and either the server's `url` (HTTP servers) or
-// `command`. Only a call whose url is a Corsa host, or whose tool name carries a Corsa
-// server prefix, is checked; with neither, a tool name on the list is still checked,
-// since that is the safe side.
+// `command`. A call is checked when its url is a Corsa host, when a stdio server's command
+// line carries a Corsa URL (an mcp-remote bridge), or when its tool name carries a Corsa
+// server prefix; with none of these and no command, a tool name on the list is still
+// checked, since that is the safe side. The tool is found by the same suffix rule as the
+// matcher (listedTool), whatever server prefix the name carries.
 
-import { corsaRegion, decide, fallbackAsk, loadTools, readStdinJson } from './lib.mjs';
+import { corsaRegion, corsaUrlIn, decide, fallbackAsk, listedTool, loadTools, readStdinJson } from './lib.mjs';
 
 const CURSOR_ASK_ISSUE = 'https://forum.cursor.com/t/beforemcpexecution-hook-does-not-respect-ask-permission/179026';
 
@@ -52,25 +54,25 @@ function parseInput(raw) {
   }
 }
 
-/** The tool's own name, without any server prefix (`corsa-mine:update_alert` → `update_alert`). */
-function bareName(name) {
-  return name.split(/__|:|\./).pop();
-}
-
-/** `{ tool, label }` when the call goes to a Corsa server (or might), else null. */
+/** `{ name, label }` when the call goes to a Corsa server (or might), else null. `name` may keep a server prefix. */
 function corsaCall(event) {
   const name = typeof event.tool_name === 'string' ? event.tool_name : '';
   const prefixed = CORSA_PREFIX.exec(name);
-  const tool = prefixed ? prefixed[2] : name;
   const url = typeof event.url === 'string' ? event.url : typeof event.server_url === 'string' ? event.server_url : null;
   if (url) {
     // The URL decides: any server name the user gave a Corsa host is Corsa.
     const region = corsaRegion(url);
-    return region ? { tool: bareName(name), label: `Corsa ${region} (${new URL(url).hostname})` } : null;
+    return region ? { name, label: `Corsa ${region} (${new URL(url).hostname})` } : null;
   }
-  if (prefixed) return { tool, label: prefixed[1] };
-  if (typeof event.command === 'string' && event.command !== '') return null; // a local stdio server
-  return name ? { tool: bareName(name), label: 'a Corsa server' } : null;
+  // A stdio server whose command line carries a Corsa URL (e.g. `npx mcp-remote https://api.corsa.finance/...`).
+  const commandLine = [event.command, ...(Array.isArray(event.args) ? event.args : [])]
+    .filter((part) => typeof part === 'string')
+    .join(' ');
+  const bridged = corsaUrlIn(commandLine);
+  if (bridged) return { name, label: `Corsa ${bridged.region} (${new URL(bridged.url).hostname})` };
+  if (prefixed) return { name: prefixed[2], label: prefixed[1] };
+  if (commandLine.trim() !== '') return null; // a local stdio server with no Corsa URL
+  return name ? { name, label: 'a Corsa server' } : null;
 }
 
 function emit(result) {
@@ -84,28 +86,28 @@ function emit(result) {
   process.stdout.write(JSON.stringify(out) + '\n');
 }
 
-const event = await readStdinJson();
-const call = corsaCall(event);
-if (!call) {
-  emit(null);
-} else {
+function check(event) {
+  const call = corsaCall(event);
+  if (!call) return null;
   let tools;
   try {
     tools = loadTools();
   } catch (error) {
     // The call matched cursor.json and may be a Corsa write we can't check: block it.
-    emit(forCursor(fallbackAsk(call.tool, call.label, error), call.tool, call.label));
-    process.exit(0);
+    return forCursor(fallbackAsk(call.name, call.label, error), call.name, call.label);
   }
+  const tool = listedTool(call.name, tools) ?? call.name;
   const input = parseInput(event.tool_input);
-  if (input === null && (tools.write.has(call.tool) || tools.spend.has(call.tool))) {
+  if (input === null && (tools.write.has(tool) || tools.spend.has(tool))) {
     // Unreadable arguments can't show whether a confirm_token is there: block rather than allow.
-    emit({
+    return {
       decision: 'deny',
       kind: 'unknown',
-      reason: `Corsa ${call.tool} on ${call.label} was blocked: the corsa-mcp plugin could not read the call's arguments to check it.`,
-    });
-  } else {
-    emit(forCursor(decide(tools, call.tool, input ?? {}, call.label), call.tool, call.label));
+      reason: `Corsa ${tool} on ${call.label} was blocked: the corsa-mcp plugin could not read the call's arguments to check it.`,
+    };
   }
+  return forCursor(decide(tools, tool, input ?? {}, call.label), tool, call.label);
 }
+
+// No process.exit: the process ends once stdout has flushed, so the decision is never cut off on a pipe.
+emit(check(await readStdinJson()));

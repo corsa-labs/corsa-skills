@@ -292,6 +292,39 @@ test('cursor: passes through reads, other servers and stdio servers', () => {
   assert.deepEqual(cursor({ tool_name: 'other:update_alert', tool_input: t, url: 'https://x.example/mcp' }), {});
 });
 
+test('cursor: a stdio bridge to a Corsa URL is checked, whatever the server is named', () => {
+  const t = JSON.stringify(T);
+  for (const event of [
+    { command: 'npx mcp-remote https://api.corsa.finance/v1/mcp?platform=p1' },
+    { command: 'npx', args: ['-y', 'mcp-remote', 'https://api.eu.corsa.finance/v1/mcp?platform=p1'] },
+  ]) {
+    assert.deepEqual(cursor({ tool_name: 'corsa-mine:update_alert', tool_input: '{}', ...event }), {});
+    const out = cursor({ tool_name: 'corsa-mine:update_alert', tool_input: t, ...event });
+    assert.equal(out.permission, 'deny', JSON.stringify(event));
+    assert.match(out.user_message, /Corsa update_alert on Corsa (US|EU) \(api(\.eu)?\.corsa\.finance\)/);
+  }
+  // A bridge to another host is not Corsa.
+  assert.deepEqual(
+    cursor({ tool_name: 'update_alert', tool_input: t, command: 'npx mcp-remote https://mcp.example.com/mcp' }),
+    {},
+  );
+});
+
+test('cursor: finds the tool by the matcher\'s suffix rule, whatever the prefix', () => {
+  const t = JSON.stringify(T);
+  const url = 'https://api.corsa.finance/v1/mcp';
+  for (const tool_name of ['corsa-mine_update_alert', 'corsa-mine:update_alert', 'a.b.update_alert', 'update_alert']) {
+    assert.equal(cursor({ tool_name, tool_input: t, url }).permission, 'deny', tool_name);
+    assert.equal(cursor({ tool_name, tool_input: t }).permission, 'deny', `${tool_name} without a url`);
+  }
+  // The longest listed tool wins: this is the bulk tool, so it needs a preview_token.
+  const out = cursor({ tool_name: 'corsa-mine_bulk_update_alerts', tool_input: '{}', url });
+  assert.equal(out.permission, 'deny');
+  assert.match(out.user_message, /preview_token/);
+  // Not a listed tool, so not checked.
+  assert.deepEqual(cursor({ tool_name: 'corsa-mine_update_alerts_x', tool_input: t, url }), {});
+});
+
 test('cursor: the MCP hook fails closed, and its command fails (not allows) when node is missing', (t) => {
   const config = JSON.parse(readFileSync(join(HOOKS, 'cursor.json'), 'utf8'));
   const entry = config.hooks.beforeMCPExecution[0];

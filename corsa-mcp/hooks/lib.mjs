@@ -88,7 +88,34 @@ export function claudeMatcher(tools) {
  * script still checks the exact name, so a loose prefix only costs a node start.
  */
 export function cursorMatcher(tools) {
-  return `^MCP:(.*[:_.])?(${tools.list.join('|')})$`;
+  return `^MCP:(.*[${NAME_SEPARATORS}])?(${tools.list.join('|')})$`;
+}
+
+/** What may sit between a server prefix and a tool name in a Cursor tool name; cursorMatcher uses the same set. */
+const NAME_SEPARATORS = ':_.';
+
+/**
+ * The listed tool a client tool name refers to: the name itself, or the longest listed tool the
+ * name ends with after one of NAME_SEPARATORS (`corsa-mine_update_alert` → `update_alert`).
+ * Null when it names no listed tool. Same rule as cursorMatcher, so the two can't disagree.
+ */
+export function listedTool(name, tools) {
+  if (typeof name !== 'string') return null;
+  let best = null;
+  for (const tool of tools.list) {
+    const hit = name === tool || [...NAME_SEPARATORS].some((sep) => name.endsWith(sep + tool));
+    if (hit && (!best || tool.length > best.length)) best = tool;
+  }
+  return best;
+}
+
+/** `{ url, region }` for the first Corsa URL in a stdio server's command line (e.g. an mcp-remote bridge), else null. */
+export function corsaUrlIn(text) {
+  for (const [url] of String(text).matchAll(/https?:\/\/[^\s"'<>]+/g)) {
+    const region = corsaRegion(url);
+    if (region) return { url, region };
+  }
+  return null;
 }
 
 /**

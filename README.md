@@ -44,7 +44,7 @@ Most Corsa MCP tools only read. If your platform allows them, you also get **wri
 
 **A Corsa server you added yourself** (such as `corsa-mine` with `?platform=`, see [Troubleshooting](#troubleshooting)) is covered too:
 - **Claude Code** asks before any call of these tool names, on any server, that carries a `confirm_token`, which is Corsa's confirmation argument. Because it can't be sure such a server is Corsa, it asks about a bulk call without a `preview_token` instead of refusing it; the Corsa server still refuses it.
-- **Cursor** recognises a Corsa server by its URL, whatever you named it.
+- **Cursor** recognises a Corsa server by its URL, whatever you named it, including one run through a local bridge such as `npx mcp-remote https://api.corsa.finance/v1/mcp?platform=…`.
 
 #### Cursor
 

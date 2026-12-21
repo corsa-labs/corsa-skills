@@ -63,6 +63,6 @@ export function checkHooks(dir = HOOKS_DIR, { fix = false } = {}) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   const problems = checkHooks(HOOKS_DIR, { fix: process.argv.includes('--fix') });
   for (const p of problems) console.error(`✗ ${p}`);
-  if (problems.length) process.exit(1);
-  console.log(`✓ ${TOOLS_FILE.split('/').slice(-2).join('/')} and the hook matchers are consistent`);
+  if (problems.length) process.exitCode = 1;
+  else console.log(`✓ ${TOOLS_FILE.split('/').slice(-2).join('/')} and the hook matchers are consistent`);
 }
