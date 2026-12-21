@@ -45,13 +45,13 @@ Each connection is for one platform: `https://api.corsa.finance/v1/mcp/<platform
     "mcpServers": {
       "corsa": {
         "url": "https://api.corsa.finance/v1/mcp/<platform id>",
-        "headers": { "Authorization": "Bearer <API key>" }
+        "headers": { "Authorization": "Bearer ${env:CORSA_API_TOKEN}:${env:CORSA_API_SECRET}" }
       }
     }
   }
   ```
 
-  The API key must belong to the platform in the URL. The connection then has the API key's access, not your user's. Keep the file private: it holds the key.
+  A Corsa API key is `<API_TOKEN>:<API_SECRET>`. Set the `CORSA_API_TOKEN` and `CORSA_API_SECRET` environment variables to its two parts where Cursor starts, so the secret isn't written in the file, and keep those variables private. The API key must belong to the platform in the URL. The connection then has the API key's access, not your user's.
 
 In Claude Code, sign-in uses OAuth with your Corsa user, and you see what your Corsa role allows. For another platform, add a server of your own for it, e.g. in Claude Code `claude mcp add --scope user --transport http corsa-<name> https://api.corsa.finance/v1/mcp/<platform id>`. The skill works with a Corsa server under any name.
 
