@@ -161,36 +161,57 @@ test('claude: SessionStart names the servers and the confirm round trip', () => 
   assert.match(ctx, /corsa:\/\/platform\/profile/);
   assert.match(ctx, /preview_bulk_change/);
   assert.match(ctx, /ask them in chat/);
+  assert.doesNotMatch(ctx, /Cursor/);
   assert.match(ctx, /Claude Code shows the user a permission prompt for that call with the token/);
 });
 
 // --- Cursor ----------------------------------------------------------------------------
 
-test('cursor: the first call passes through, the confirmed call asks, on a Corsa URL', () => {
+test('cursor: the first call passes through, the confirmed call is denied, on a Corsa URL', () => {
   const url = 'https://api.corsa.finance/v1/mcp?platform=p1';
   assert.deepEqual(cursor({ tool_name: 'update_alert', tool_input: JSON.stringify({ alertId: 'a1' }), url }), {});
   const out = cursor({ tool_name: 'update_alert', tool_input: JSON.stringify({ alertId: 'a1', ...T }), url });
-  assert.equal(out.permission, 'ask');
-  assert.match(out.user_message, /runs the change now/);
+  // Cursor ignores "ask" for MCP calls, so the call that runs the change is denied.
+  assert.equal(out.permission, 'deny');
+  assert.match(out.user_message, /can't be approved from Cursor yet/);
+  assert.match(out.user_message, /Corsa app, or run it from Claude Code/);
+  assert.match(out.user_message, /forum\.cursor\.com\/t\/.*179026/);
+  assert.equal(out.agent_message, out.user_message);
+  const spend = cursor({ tool_name: 'screen_wallet', tool_input: JSON.stringify(T), url: 'https://api.eu.corsa.finance/v1/mcp' });
+  assert.equal(spend.permission, 'deny');
+  assert.match(spend.user_message, /^Corsa screen_wallet on Corsa EU .*Spends can't be approved/);
   assert.match(out.user_message, /update_alert/);
   assert.match(out.agent_message, /Corsa US/);
 });
 
-test('cursor: denies a bulk tool without a preview_token on either call, asks once confirmed', () => {
+test('cursor: a bulk tool needs a preview_token on either call, and its confirmed call is denied', () => {
   const url = 'https://api.eu.corsa.finance/v1/mcp';
-  assert.equal(cursor({ tool_name: 'bulk_update_cases', tool_input: '{}', url }).permission, 'deny');
-  assert.equal(cursor({ tool_name: 'bulk_update_cases', tool_input: JSON.stringify(T), url }).permission, 'deny');
+  const noPreview = cursor({ tool_name: 'bulk_update_cases', tool_input: '{}', url });
+  assert.equal(noPreview.permission, 'deny');
+  assert.match(noPreview.user_message, /preview_bulk_change/);
+  assert.match(cursor({ tool_name: 'bulk_update_cases', tool_input: JSON.stringify(T), url }).user_message, /preview_bulk_change/);
   assert.deepEqual(cursor({ tool_name: 'bulk_update_cases', tool_input: JSON.stringify({ preview_token: 'p' }), url }), {});
-  assert.equal(
-    cursor({ tool_name: 'bulk_update_cases', tool_input: JSON.stringify({ preview_token: 'p', ...T }), url }).permission,
-    'ask',
-  );
-  assert.equal(cursor({ tool_name: 'bulk_update_cases', tool_input: { preview_token: 'p', ...T }, url }).permission, 'ask');
+  for (const tool_input of [JSON.stringify({ preview_token: 'p', ...T }), { preview_token: 'p', ...T }]) {
+    const out = cursor({ tool_name: 'bulk_update_cases', tool_input, url });
+    assert.equal(out.permission, 'deny');
+    assert.match(out.user_message, /can't be approved from Cursor yet/);
+  }
 });
 
-test('cursor: asks for a prefixed name without a URL', () => {
-  assert.equal(cursor({ tool_name: 'corsa-eu:screen_subject', tool_input: JSON.stringify(T) }).permission, 'ask');
-  assert.equal(cursor({ tool_name: 'mcp__plugin_corsa-mcp_corsa__add_note', tool_input: JSON.stringify(T) }).permission, 'ask');
+test('cursor: denies a matched Corsa call when the tool list cannot be read', () => {
+  const dir = pluginCopy();
+  writeFileSync(join(dir, 'corsa-tools.json'), '{ not json');
+  const out = JSON.parse(
+    run('cursor-before-mcp.mjs', { tool_name: 'update_alert', tool_input: '{}', url: 'https://api.corsa.finance/v1/mcp' }, { dir }),
+  );
+  assert.equal(out.permission, 'deny');
+  assert.match(out.user_message, /could not read its tool list/);
+});
+
+test('cursor: checks a prefixed name without a URL', () => {
+  assert.equal(cursor({ tool_name: 'corsa-eu:screen_subject', tool_input: JSON.stringify(T) }).permission, 'deny');
+  assert.equal(cursor({ tool_name: 'mcp__plugin_corsa-mcp_corsa__add_note', tool_input: JSON.stringify(T) }).permission, 'deny');
+  assert.deepEqual(cursor({ tool_name: 'corsa-eu:screen_subject', tool_input: '{}' }), {});
 });
 
 test('cursor: passes through reads, other servers and stdio servers', () => {
@@ -221,8 +242,8 @@ test('cursor: the MCP hook fails closed, and its command fails (not allows) when
 test('cursor: sessionStart returns additional_context', () => {
   const out = JSON.parse(run('cursor-session-start.mjs', { hook_event_name: 'sessionStart' }));
   assert.match(out.additional_context, /api\.eu\.corsa\.finance/);
-  assert.match(out.additional_context, /Cursor may not show a permission prompt/);
-  assert.match(out.additional_context, /never send the token without it/);
+  assert.match(out.additional_context, /In Cursor the call with the token is blocked/);
+  assert.match(out.additional_context, /Corsa app or in Claude Code/);
 });
 
 // --- corsa-tools.json check ------------------------------------------------------------

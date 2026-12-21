@@ -1,21 +1,40 @@
 #!/usr/bin/env node
 // Cursor beforeMCPExecution hook for Corsa write and spend tools.
-// Answers `permission: "ask"` for a call that carries a confirm_token (the one that runs the
-// change) and `"deny"` for a bulk call without a preview_token. The first call of the confirm
-// round trip (no confirm_token) and any other tool get `{}` (no permission), so Cursor's own
-// approval flow applies.
 //
 // Cursor currently applies only "deny" from this hook to MCP calls, not "ask" (a known
-// Cursor issue: https://forum.cursor.com/t/beforemcpexecution-hook-does-not-respect-ask-permission/179026). In Auto-review mode the
-// confirmed call can run without a prompt; the README tells Cursor users to use Allowlist
-// mode with these tools left off the allowlist. The hook fails closed (cursor.json).
+// Cursor issue: https://forum.cursor.com/t/beforemcpexecution-hook-does-not-respect-ask-permission/179026),
+// so a prompt can't be relied on. The hook therefore answers:
+// - `"deny"` for a call that carries a confirm_token (the one that runs the change or spend):
+//   it can't be approved from Cursor yet, so the user makes it in the Corsa app or Claude Code;
+// - `"deny"` for a bulk call without a preview_token;
+// - `{}` (no decision) for the first call of the confirm round trip (no confirm_token), which
+//   the gateway only answers with its summary, and for any other tool.
+// Where Claude Code would ask (including when the tool list can't be read), Cursor denies.
+// Switch back to "ask" once Cursor applies it. The hook fails closed (cursor.json).
 //
 // Cursor's input carries the tool name and either the server's `url` (HTTP servers) or
 // `command`. Only a call whose url is a Corsa host, or whose tool name carries a Corsa
-// server prefix, is checked; with neither, a tool name on the list is still asked about,
-// since asking is the safe side.
+// server prefix, is checked; with neither, a tool name on the list is still checked,
+// since that is the safe side.
 
 import { corsaRegion, decide, fallbackAsk, loadTools, readStdinJson } from './lib.mjs';
+
+const CURSOR_ASK_ISSUE = 'https://forum.cursor.com/t/beforemcpexecution-hook-does-not-respect-ask-permission/179026';
+
+/** Cursor ignores "ask" for MCP calls, so a call that would need the user's approval is denied. */
+function forCursor(result, tool, label) {
+  if (!result || result.decision !== 'ask') return result;
+  const what = result.kind === 'spend' ? 'Spends' : result.kind === 'write' ? 'Changes' : 'Corsa changes and spends';
+  return {
+    decision: 'deny',
+    kind: result.kind,
+    reason:
+      `Corsa ${tool} on ${label} was blocked. ${what} can't be approved from Cursor yet, because Cursor doesn't ` +
+      `show the plugin's permission prompt for MCP calls (${CURSOR_ASK_ISSUE}). Make this change in the ` +
+      'Corsa app, or run it from Claude Code.' +
+      (result.kind === 'unknown' ? ` (${result.reason})` : ''),
+  };
+}
 
 const CORSA_PREFIX = /^(?:mcp__)?(?:plugin_corsa-mcp_|corsa-mcp[:_-])?(corsa(?:-eu)?)(?:__|:|\.)(.+)$/;
 
@@ -64,9 +83,9 @@ if (!call) {
   try {
     tools = loadTools();
   } catch (error) {
-    // Only ask when the name looks like one of ours; we can't read the list to tell.
-    emit(CORSA_PREFIX.test(event.tool_name ?? '') || event.url ? fallbackAsk(call.tool, call.label, error) : null);
+    // Only block when the name looks like one of ours; we can't read the list to tell.
+    emit(CORSA_PREFIX.test(event.tool_name ?? '') || event.url ? forCursor(fallbackAsk(call.tool, call.label, error), call.tool, call.label) : null);
     process.exit(0);
   }
-  emit(decide(tools, call.tool, parseInput(event.tool_input), call.label));
+  emit(forCursor(decide(tools, call.tool, parseInput(event.tool_input), call.label), call.tool, call.label));
 }

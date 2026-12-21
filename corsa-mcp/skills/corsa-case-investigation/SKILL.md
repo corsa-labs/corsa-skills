@@ -99,8 +99,9 @@ platform allows them and you signed in as a user. Only use one when the user ask
 With the corsa-mcp plugin, Claude Code also shows the user a permission prompt for the call that
 carries the `confirm_token` (the one that runs the change), and refuses a bulk call without a
 `preview_token`. The first call, without a token, needs no prompt: the server changes nothing on it.
-Cursor refuses the bulk call too, but in Auto-review mode it can run the call with the token without a
-prompt. So the user's yes in chat is the only check there: never send the token without it.
+In Cursor the call with the token is blocked, because Cursor doesn't show that prompt yet: show the
+user the summary from the first call and tell them to make the change in the Corsa app or in Claude
+Code. Don't retry with the token. Cursor refuses a bulk call without a `preview_token` too.
 
 ## Answer shape
 
