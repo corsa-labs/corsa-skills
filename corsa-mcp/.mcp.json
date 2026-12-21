@@ -2,17 +2,11 @@
   "mcpServers": {
     "corsa": {
       "type": "http",
-      "url": "https://api.corsa.finance/v1/mcp",
-      "oauth": {
-        "callbackPort": 47320
-      }
+      "url": "https://api.corsa.finance/v1/mcp/${user_config.platform_id}"
     },
     "corsa-eu": {
       "type": "http",
-      "url": "https://api.eu.corsa.finance/v1/mcp",
-      "oauth": {
-        "callbackPort": 47320
-      }
+      "url": "https://api.eu.corsa.finance/v1/mcp/${user_config.platform_id}"
     }
   }
 }

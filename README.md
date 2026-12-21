@@ -29,20 +29,30 @@ The **corsa-mcp** plugin connects Cursor or Claude Code to your live Corsa platf
   /plugin install corsa-mcp@corsa-skills
   ```
 
-- **Cursor:** install **Corsa MCP** from the [Cursor Marketplace](https://cursor.com/marketplace).
+  Claude Code asks for your **Corsa platform ID** when the plugin is enabled. In the Corsa app, **Settings › Developers › Copilot MCP** shows your MCP URL; the ID is its last part (a UUID). To change it later, open `/config` (or `/plugin`, then the plugin).
+
+- **Cursor:** install **Corsa MCP** from the [Cursor Marketplace](https://cursor.com/marketplace) for the skill, then add the server yourself (see below).
 
 ### Choose your region and sign in
 
-The plugin adds two servers: `corsa` (US, `https://api.corsa.finance/v1/mcp`) and `corsa-eu` (EU, `https://api.eu.corsa.finance/v1/mcp`). Sign in to the one for your region (in Claude Code run `/mcp`; in Cursor open **Settings › MCP**) and disable the other. Sign-in uses OAuth with your Corsa user, and you see what your Corsa role allows.
+Each connection is for one platform: `https://api.corsa.finance/v1/mcp/<platform id>` (US) or `https://api.eu.corsa.finance/v1/mcp/<platform id>` (EU).
+
+- **Claude Code:** the plugin adds two servers with your platform ID filled in: `corsa` (US) and `corsa-eu` (EU). Sign in to the one for your region with `/mcp` and disable the other.
+- **Cursor:** the plugin can't fill in your platform ID, so it adds no server. Add yours to `~/.cursor/mcp.json`:
+
+  ```json
+  { "mcpServers": { "corsa": { "url": "https://api.corsa.finance/v1/mcp/<platform id>" } } }
+  ```
+
+Sign-in uses OAuth with your Corsa user, and you see what your Corsa role allows. For another platform, add a server of your own for it, e.g. in Claude Code `claude mcp add --scope user --transport http corsa-<name> https://api.corsa.finance/v1/mcp/<platform id>`. The skill works with a Corsa server under any name.
 
 ### Troubleshooting
 
 | Problem | What to do |
 |---|---|
-| Sign-in fails with a callback URL mismatch (Claude Code) | Update the plugin: its servers sign in on port 47320, the only local callback Corsa allows. A server you added yourself needs `--callback-port 47320` (see below). |
-| `401` or the sign-in fails | You may be signing in to the other region's server. Use `corsa` for app.corsa.finance and `corsa-eu` for app.eu.corsa.finance. |
-| Sign-in succeeds, then Claude Code says the server "rejected" the new credentials, or Cursor shows a `403`. Or you see the wrong platform | You belong to several platforms, and without `?platform=` the server connects you to your first one, which may not have the MCP server turned on. The plugin's server URLs are overwritten on every plugin update, so add your own server with your platform's id and disable the plugin's. Claude Code: `claude mcp add --scope user --transport http --callback-port 47320 corsa-mine "https://api.corsa.finance/v1/mcp?platform=<your platform id>"`. Cursor: add the same URL to `~/.cursor/mcp.json`. **Settings › Developers › Copilot MCP** in Corsa shows the URL with `platform` filled in. |
-| `403` or no tools are listed, and you belong to one platform | The MCP server isn't turned on for your platform, or your role can't read that data. Ask your platform owner. |
+| `401` or the sign-in fails | You may be signing in to the other region's server: use `corsa` for app.corsa.finance and `corsa-eu` for app.eu.corsa.finance. Check the platform ID too: it must be in the URL path (`/v1/mcp/<platform id>`), since sign-in doesn't work on a URL without one. |
+| `400` with `INVALID_PLATFORM_PARAMETER` | Your server URL uses the old `?platform=` form. Change it to `/v1/mcp/<platform id>`. |
+| `403` or no tools are listed | You aren't a member of that platform, the MCP server isn't turned on for it, or your role can't read that data. Ask your platform owner. |
 | A tool you expect is missing | Your platform owner chooses the allowed toolsets. A server of your own (as above) can narrow them with `?toolsets=`. |
 
 ## Installation

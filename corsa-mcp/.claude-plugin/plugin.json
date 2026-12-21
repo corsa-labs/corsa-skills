@@ -1,11 +1,19 @@
 {
   "name": "corsa-mcp",
   "description": "Connect Claude Code to your Corsa platform through the Corsa MCP server (US and EU), with a skill for investigating alerts, cases, clients and transactions",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "author": { "name": "Corsa Labs", "email": "support@corsa.finance" },
   "homepage": "https://docs.corsa.finance/api/mcp-server",
   "repository": "https://github.com/corsa-labs/corsa-skills",
   "license": "MIT",
   "privacyPolicyUrl": "https://corsa.finance/privacy-policy",
-  "keywords": ["compliance", "aml", "kyc", "transaction-monitoring", "investigation", "mcp"]
+  "keywords": ["compliance", "aml", "kyc", "transaction-monitoring", "investigation", "mcp"],
+  "userConfig": {
+    "platform_id": {
+      "type": "string",
+      "title": "Corsa platform ID",
+      "description": "The ID (a UUID) of the Corsa platform to connect to. In the Corsa app, Settings > Developers > Copilot MCP shows it in your MCP URL.",
+      "required": true
+    }
+  }
 }
