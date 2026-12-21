@@ -203,10 +203,26 @@ test('cursor: passes through reads, other servers and stdio servers', () => {
   assert.deepEqual(cursor({ tool_name: 'other:update_alert', tool_input: t, url: 'https://x.example/mcp' }), {});
 });
 
+test('cursor: the MCP hook fails closed, and its command fails (not allows) when node is missing', (t) => {
+  const config = JSON.parse(readFileSync(join(HOOKS, 'cursor.json'), 'utf8'));
+  const entry = config.hooks.beforeMCPExecution[0];
+  // Cursor treats a failed hook as "no decision" unless failClosed is set; with it, the call is blocked.
+  assert.equal(entry.failClosed, true);
+  if (['/usr/bin/node', '/bin/node'].some(existsSync)) return t.skip('node is on the system PATH');
+  const res = spawnSync('/bin/sh', ['-c', entry.command], {
+    input: JSON.stringify({ tool_name: 'update_alert', tool_input: '{}', url: 'https://api.corsa.finance/v1/mcp' }),
+    encoding: 'utf8',
+    env: { PATH: '/usr/bin:/bin', CURSOR_PLUGIN_ROOT: PLUGIN },
+  });
+  assert.notEqual(res.status, 0);
+  assert.equal(res.stdout.trim(), '');
+});
+
 test('cursor: sessionStart returns additional_context', () => {
   const out = JSON.parse(run('cursor-session-start.mjs', { hook_event_name: 'sessionStart' }));
   assert.match(out.additional_context, /api\.eu\.corsa\.finance/);
-  assert.match(out.additional_context, /Cursor shows the user a permission prompt for that call with the token/);
+  assert.match(out.additional_context, /Cursor may not show a permission prompt/);
+  assert.match(out.additional_context, /never send the token without it/);
 });
 
 // --- corsa-tools.json check ------------------------------------------------------------
@@ -241,6 +257,14 @@ test('check: a stale matcher fails, and --fix rewrites it', () => {
   assert.deepEqual(checkHooks(dir, { fix: true }), []);
   assert.deepEqual(checkHooks(dir), []);
   assert.match(readFileSync(join(dir, 'claude-code.json'), 'utf8'), /close_alert/);
+});
+
+test('check: the Cursor MCP hook must fail closed', () => {
+  const dir = pluginCopy();
+  const config = JSON.parse(readFileSync(join(dir, 'cursor.json'), 'utf8'));
+  delete config.hooks.beforeMCPExecution[0].failClosed;
+  writeFileSync(join(dir, 'cursor.json'), JSON.stringify(config));
+  assert.match(checkHooks(dir).join('\n'), /must set "failClosed": true/);
 });
 
 test('check: an invalid tool list fails the check', () => {

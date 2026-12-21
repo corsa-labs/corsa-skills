@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // CI check for the corsa-mcp hooks: corsa-tools.json is valid (every bulk tool is also a
 // write tool, no name twice, no tool both write and spend), and the matchers in
-// claude-code.json and cursor.json are the ones generated from it.
+// claude-code.json and cursor.json are the ones generated from it, and the Cursor hook
+// fails closed.
 //
 //   node corsa-mcp/hooks/check-corsa-tools.mjs        # check, exit 1 on a problem
 //   node corsa-mcp/hooks/check-corsa-tools.mjs --fix  # rewrite the two matchers
@@ -25,7 +26,7 @@ export function checkHooks(dir = HOOKS_DIR, { fix = false } = {}) {
 
   const targets = [
     { file: 'claude-code.json', event: 'PreToolUse', script: 'claude-pre-tool-use.mjs', want: claudeMatcher(tools) },
-    { file: 'cursor.json', event: 'beforeMCPExecution', script: 'cursor-before-mcp.mjs', want: cursorMatcher(tools) },
+    { file: 'cursor.json', event: 'beforeMCPExecution', script: 'cursor-before-mcp.mjs', want: cursorMatcher(tools), failClosed: true },
   ];
   for (const t of targets) {
     const path = join(dir, t.file);
@@ -42,6 +43,10 @@ export function checkHooks(dir = HOOKS_DIR, { fix = false } = {}) {
     if (entries.length !== 1) {
       problems.push(`${t.file}: expected one ${t.event} entry that runs ${t.script}, found ${entries.length}`);
       continue;
+    }
+    if (t.failClosed && entries[0].failClosed !== true) {
+      // Cursor runs a failed hook (no node, crash, timeout) as "no decision" unless it fails closed.
+      problems.push(`${t.file}: the ${t.event} entry must set "failClosed": true`);
     }
     if (entries[0].matcher !== t.want) {
       if (fix) {

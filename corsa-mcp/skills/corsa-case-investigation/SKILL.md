@@ -96,9 +96,11 @@ platform allows them and you signed in as a user. Only use one when the user ask
    above. The
    server refuses the change if the count no longer matches.
 
-With the corsa-mcp plugin, Claude Code and Cursor also show the user a permission prompt for the call
-that carries the `confirm_token` (the one that runs the change), and refuse a bulk call without a
+With the corsa-mcp plugin, Claude Code also shows the user a permission prompt for the call that
+carries the `confirm_token` (the one that runs the change), and refuses a bulk call without a
 `preview_token`. The first call, without a token, needs no prompt: the server changes nothing on it.
+Cursor refuses the bulk call too, but in Auto-review mode it can run the call with the token without a
+prompt. So the user's yes in chat is the only check there: never send the token without it.
 
 ## Answer shape
 

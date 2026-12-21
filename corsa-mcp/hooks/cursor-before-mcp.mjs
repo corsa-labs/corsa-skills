@@ -5,6 +5,11 @@
 // round trip (no confirm_token) and any other tool get `{}` (no permission), so Cursor's own
 // approval flow applies.
 //
+// Cursor currently applies only "deny" from this hook to MCP calls, not "ask" (a known
+// Cursor issue: https://forum.cursor.com/t/beforemcpexecution-hook-does-not-respect-ask-permission/179026). In Auto-review mode the
+// confirmed call can run without a prompt; the README tells Cursor users to use Allowlist
+// mode with these tools left off the allowlist. The hook fails closed (cursor.json).
+//
 // Cursor's input carries the tool name and either the server's `url` (HTTP servers) or
 // `command`. Only a call whose url is a Corsa host, or whose tool name carries a Corsa
 // server prefix, is checked; with neither, a tool name on the list is still asked about,
