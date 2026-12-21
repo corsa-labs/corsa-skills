@@ -31,20 +31,29 @@ The **corsa-mcp** plugin connects Cursor or Claude Code to your live Corsa platf
 
   Claude Code asks for your **Corsa platform ID** when the plugin is enabled. In the Corsa app, **Settings › Developers › Copilot MCP** shows your MCP URL; the ID is its last part (a UUID). To change it later, open `/config` (or `/plugin`, then the plugin).
 
-- **Cursor:** install **Corsa MCP** from the [Cursor Marketplace](https://cursor.com/marketplace) for the skill, then add the server yourself (see below).
+- **Cursor:** install **Corsa MCP** from the [Cursor Marketplace](https://cursor.com/marketplace) for the skill, then add the server yourself with an API key (see below). Signing in with your Corsa user (OAuth) isn't available in Cursor yet.
 
 ### Choose your region and sign in
 
 Each connection is for one platform: `https://api.corsa.finance/v1/mcp/<platform id>` (US) or `https://api.eu.corsa.finance/v1/mcp/<platform id>` (EU).
 
 - **Claude Code:** the plugin adds two servers with your platform ID filled in: `corsa` (US) and `corsa-eu` (EU). Sign in to the one for your region with `/mcp` and disable the other.
-- **Cursor:** the plugin can't fill in your platform ID, so it adds no server. Add yours to `~/.cursor/mcp.json`:
+- **Cursor:** signing in with your Corsa user (OAuth) isn't available in Cursor yet, and the plugin adds no server. Connect with an API key of that platform instead: add this to `~/.cursor/mcp.json` (use `api.eu.corsa.finance` for EU):
 
   ```json
-  { "mcpServers": { "corsa": { "url": "https://api.corsa.finance/v1/mcp/<platform id>" } } }
+  {
+    "mcpServers": {
+      "corsa": {
+        "url": "https://api.corsa.finance/v1/mcp/<platform id>",
+        "headers": { "Authorization": "Bearer <API key>" }
+      }
+    }
+  }
   ```
 
-Sign-in uses OAuth with your Corsa user, and you see what your Corsa role allows. For another platform, add a server of your own for it, e.g. in Claude Code `claude mcp add --scope user --transport http corsa-<name> https://api.corsa.finance/v1/mcp/<platform id>`. The skill works with a Corsa server under any name.
+  The API key must belong to the platform in the URL. The connection then has the API key's access, not your user's. Keep the file private: it holds the key.
+
+In Claude Code, sign-in uses OAuth with your Corsa user, and you see what your Corsa role allows. For another platform, add a server of your own for it, e.g. in Claude Code `claude mcp add --scope user --transport http corsa-<name> https://api.corsa.finance/v1/mcp/<platform id>`. The skill works with a Corsa server under any name.
 
 ### Troubleshooting
 
@@ -52,7 +61,7 @@ Sign-in uses OAuth with your Corsa user, and you see what your Corsa role allows
 |---|---|
 | `401` or the sign-in fails | You may be signing in to the other region's server: use `corsa` for app.corsa.finance and `corsa-eu` for app.eu.corsa.finance. Check the platform ID too: it must be in the URL path (`/v1/mcp/<platform id>`), since sign-in doesn't work on a URL without one. |
 | `400` with `INVALID_PLATFORM_PARAMETER` | Your server URL uses the old `?platform=` form. Change it to `/v1/mcp/<platform id>`. |
-| `403` or no tools are listed | You aren't a member of that platform, the MCP server isn't turned on for it, or your role can't read that data. Ask your platform owner. |
+| `403` or no tools are listed | You aren't a member of that platform, the MCP server isn't turned on for it, or your role can't read that data. With an API key (Cursor), the key must belong to the platform in the URL. Ask your platform owner. |
 | A tool you expect is missing | Your platform owner chooses the allowed toolsets. A server of your own (as above) can narrow them with `?toolsets=`. |
 
 ## Installation
