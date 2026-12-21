@@ -14,7 +14,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "^mcp__(plugin_corsa-mcp_)?corsa(-eu)?__(update_alert|bulk_update_alerts|record_screening_decision|create_case|update_case|bulk_update_cases|link_entities|add_note|update_checklist_item|set_client_tags|screen_subject|screen_wallet|start_deep_research)$",
+        "matcher": "^mcp__.+__(update_alert|bulk_update_alerts|record_screening_decision|create_case|update_case|bulk_update_cases|link_entities|add_note|update_checklist_item|set_client_tags|screen_subject|screen_wallet|start_deep_research)$",
         "hooks": [
           {
             "type": "command",

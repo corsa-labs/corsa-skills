@@ -19,10 +19,13 @@ export const CORSA_HOSTS = {
 /**
  * Claude Code names MCP tools `mcp__<server>__<tool>`. The plugin's servers are
  * `plugin_corsa-mcp_corsa` and `plugin_corsa-mcp_corsa-eu`; a server the user added
- * as `corsa` or `corsa-eu` drops the plugin part.
+ * as `corsa` or `corsa-eu` drops the plugin part. Those are the known Corsa servers.
+ * A Corsa server the user added under another name (e.g. `corsa-mine` with `?platform=`)
+ * can't be told apart by name, so the hook also checks listed tool names on every other
+ * server, keyed on Corsa's `confirm_token` argument (see decideOther).
  */
-export const CLAUDE_PREFIX = 'mcp__(plugin_corsa-mcp_)?corsa(-eu)?__';
-const CLAUDE_NAME = /^mcp__(?:plugin_corsa-mcp_)?(corsa(?:-eu)?)__(.+)$/;
+const CLAUDE_KNOWN = /^mcp__(?:plugin_corsa-mcp_)?(corsa(?:-eu)?)__(.+)$/;
+const CLAUDE_ANY = /^mcp__(.+)__(.+?)$/;
 
 const TOOL_NAME = /^[a-z][a-z0-9_]*$/;
 
@@ -77,7 +80,7 @@ export function loadTools(file = TOOLS_FILE) {
 
 /** The Claude Code PreToolUse matcher for these tools. hooks/claude-code.json must use exactly this. */
 export function claudeMatcher(tools) {
-  return `^${CLAUDE_PREFIX}(${tools.list.join('|')})$`;
+  return `^mcp__.+__(${tools.list.join('|')})$`;
 }
 
 /**
@@ -88,10 +91,16 @@ export function cursorMatcher(tools) {
   return `^MCP:(.*[:_.])?(${tools.list.join('|')})$`;
 }
 
-/** `{ server, tool }` for a Claude Code tool name on a Corsa server, else null. */
+/**
+ * `{ server, tool, known }` for a Claude Code MCP tool name, else null. `known` is true for
+ * the plugin's `corsa` / `corsa-eu` servers (or servers the user added under those names).
+ */
 export function parseClaudeToolName(name) {
-  const m = typeof name === 'string' ? CLAUDE_NAME.exec(name) : null;
-  return m ? { server: m[1], tool: m[2] } : null;
+  if (typeof name !== 'string') return null;
+  const known = CLAUDE_KNOWN.exec(name);
+  if (known) return { server: known[1], tool: known[2], known: true };
+  const any = CLAUDE_ANY.exec(name);
+  return any ? { server: any[1], tool: any[2], known: false } : null;
 }
 
 /** The region of a Corsa MCP URL, or null when the URL isn't a Corsa server. */
@@ -163,6 +172,29 @@ export function decide(tools, tool, input, serverLabel = 'Corsa') {
     reason:
       `Corsa ${tool} on ${serverLabel} is ${KIND_TEXT[kind]}. This call carries a confirm_token, so it runs ` +
       'the change now. Approve only if you agreed to exactly this change.',
+  };
+}
+
+/**
+ * For a listed tool on a server that isn't a known Corsa server: ask when the call carries
+ * Corsa's `confirm_token` (it may be a Corsa server under another name, and that call runs
+ * the change), else pass through. A bulk call without a preview is asked about, not denied,
+ * since the server may not be Corsa.
+ */
+export function decideOther(tools, tool, input, server) {
+  const kind = tools.write.has(tool) ? 'write' : tools.spend.has(tool) ? 'spend' : null;
+  if (!kind || !hasToken(input, 'confirm_token')) return null;
+  const preview =
+    tools.bulk.has(tool) && !hasToken(input, 'preview_token')
+      ? ` It has no preview_token: on Corsa, call preview_bulk_change first.`
+      : '';
+  return {
+    decision: 'ask',
+    kind,
+    reason:
+      `${tool} on MCP server ${server} carries a confirm_token, Corsa's confirmation argument, so if this is a ` +
+      `Corsa server it is ${KIND_TEXT[kind]}, and this call runs it now.${preview} Approve only if you agreed to ` +
+      'exactly this change.',
   };
 }
 

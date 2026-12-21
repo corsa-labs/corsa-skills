@@ -38,14 +38,23 @@ function forCursor(result, tool, label) {
 
 const CORSA_PREFIX = /^(?:mcp__)?(?:plugin_corsa-mcp_|corsa-mcp[:_-])?(corsa(?:-eu)?)(?:__|:|\.)(.+)$/;
 
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+
+/** The tool arguments as an object; `{}` when there are none; null when they can't be read. */
 function parseInput(raw) {
-  if (typeof raw !== 'string') return raw && typeof raw === 'object' ? raw : {};
+  if (raw === undefined || raw === null || raw === '') return {};
+  if (typeof raw !== 'string') return isObject(raw) ? raw : null;
   try {
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? parsed : {};
+    return isObject(parsed) ? parsed : null;
   } catch {
-    return {};
+    return null;
   }
+}
+
+/** The tool's own name, without any server prefix (`corsa-mine:update_alert` → `update_alert`). */
+function bareName(name) {
+  return name.split(/__|:|\./).pop();
 }
 
 /** `{ tool, label }` when the call goes to a Corsa server (or might), else null. */
@@ -55,12 +64,13 @@ function corsaCall(event) {
   const tool = prefixed ? prefixed[2] : name;
   const url = typeof event.url === 'string' ? event.url : typeof event.server_url === 'string' ? event.server_url : null;
   if (url) {
+    // The URL decides: any server name the user gave a Corsa host is Corsa.
     const region = corsaRegion(url);
-    return region ? { tool, label: `Corsa ${region} (${new URL(url).hostname})` } : null;
+    return region ? { tool: bareName(name), label: `Corsa ${region} (${new URL(url).hostname})` } : null;
   }
   if (prefixed) return { tool, label: prefixed[1] };
   if (typeof event.command === 'string' && event.command !== '') return null; // a local stdio server
-  return tool ? { tool, label: 'a Corsa server' } : null;
+  return name ? { tool: bareName(name), label: 'a Corsa server' } : null;
 }
 
 function emit(result) {
@@ -83,9 +93,19 @@ if (!call) {
   try {
     tools = loadTools();
   } catch (error) {
-    // Only block when the name looks like one of ours; we can't read the list to tell.
-    emit(CORSA_PREFIX.test(event.tool_name ?? '') || event.url ? forCursor(fallbackAsk(call.tool, call.label, error), call.tool, call.label) : null);
+    // The call matched cursor.json and may be a Corsa write we can't check: block it.
+    emit(forCursor(fallbackAsk(call.tool, call.label, error), call.tool, call.label));
     process.exit(0);
   }
-  emit(forCursor(decide(tools, call.tool, parseInput(event.tool_input), call.label), call.tool, call.label));
+  const input = parseInput(event.tool_input);
+  if (input === null && (tools.write.has(call.tool) || tools.spend.has(call.tool))) {
+    // Unreadable arguments can't show whether a confirm_token is there: block rather than allow.
+    emit({
+      decision: 'deny',
+      kind: 'unknown',
+      reason: `Corsa ${call.tool} on ${call.label} was blocked: the corsa-mcp plugin could not read the call's arguments to check it.`,
+    });
+  } else {
+    emit(forCursor(decide(tools, call.tool, input ?? {}, call.label), call.tool, call.label));
+  }
 }

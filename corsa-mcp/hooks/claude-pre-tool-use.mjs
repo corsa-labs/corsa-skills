@@ -5,8 +5,12 @@
 // first call of the confirm round trip (no confirm_token) passes through: the gateway only
 // answers it with confirmation_required. Prints nothing for any other tool, so the normal
 // permission flow applies.
+//
+// The matcher sends a listed tool name on any server here. On the plugin's corsa / corsa-eu
+// servers the rules above apply; on any other server (such as a Corsa server the user added
+// as corsa-mine) the hook asks only when the call carries a confirm_token (decideOther).
 
-import { decide, fallbackAsk, loadTools, parseClaudeToolName, readStdinJson, serverLabel } from './lib.mjs';
+import { decide, decideOther, fallbackAsk, loadTools, parseClaudeToolName, readStdinJson, serverLabel } from './lib.mjs';
 
 function emit(result) {
   if (!result) return;
@@ -24,7 +28,7 @@ function emit(result) {
 const event = await readStdinJson();
 const parsed = parseClaudeToolName(event.tool_name);
 if (parsed) {
-  const label = serverLabel(parsed.server);
+  const label = parsed.known ? serverLabel(parsed.server) : parsed.server;
   let tools;
   try {
     tools = loadTools();
@@ -32,5 +36,6 @@ if (parsed) {
     emit(fallbackAsk(parsed.tool, label, error));
     process.exit(0);
   }
-  emit(decide(tools, parsed.tool, event.tool_input ?? {}, label));
+  const input = event.tool_input ?? {};
+  emit(parsed.known ? decide(tools, parsed.tool, input, label) : decideOther(tools, parsed.tool, input, label));
 }

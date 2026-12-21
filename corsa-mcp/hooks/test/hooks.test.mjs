@@ -95,12 +95,42 @@ test('claude: a bulk tool with a preview_token passes the first call and asks on
 });
 
 test('claude: passes through reads, other servers and other tools', () => {
-  // With a confirm_token, so only the tool or the server decides.
+  // Reads pass even with a confirm_token; listed tools on other servers pass without one.
   assert.equal(claude('mcp__plugin_corsa-mcp_corsa__get_entity', { id: 'x', ...T }), null);
   assert.equal(claude('mcp__plugin_corsa-mcp_corsa__preview_bulk_change', { ...T }), null);
-  assert.equal(claude('mcp__other__update_alert', { ...T }), null);
-  assert.equal(claude('mcp__plugin_other_corsa__update_alert', { ...T }), null);
+  assert.equal(claude('mcp__corsa-mine__get_entity', { id: 'x', ...T }), null);
+  assert.equal(claude('mcp__other__update_alert', { id: 'x' }), null);
+  assert.equal(claude('mcp__plugin_other_corsa__add_note', { text: 'x' }), null);
+  assert.equal(claude('mcp__other__bulk_update_alerts', { filter: {} }), null);
   assert.equal(claude('Bash', { command: 'ls' }), null);
+});
+
+test('claude: a Corsa server under another name asks on the confirmed call', () => {
+  for (const name of [
+    'mcp__corsa-mine__update_alert',
+    'mcp__Corsa__update_alert',
+    'mcp__CORSA-EU__screen_wallet',
+    'mcp__claude_ai_Corsa_US__create_case',
+  ]) {
+    assert.equal(claude(name, { id: 'a1' }), null, `${name} first call`);
+    const out = claude(name, { id: 'a1', ...T });
+    assert.equal(out.permissionDecision, 'ask', name);
+    assert.match(out.permissionDecisionReason, /carries a confirm_token, Corsa's confirmation argument/);
+    assert.match(out.permissionDecisionReason, /runs it now/);
+  }
+  assert.match(claude('mcp__corsa-mine__update_alert', T).permissionDecisionReason, /on MCP server corsa-mine/);
+});
+
+test('claude: a bulk tool on another server asks, not denies, without a preview_token', () => {
+  const out = claude('mcp__corsa-mine__bulk_update_alerts', { filter: {}, ...T });
+  assert.equal(out.permissionDecision, 'ask');
+  assert.match(out.permissionDecisionReason, /no preview_token: on Corsa, call preview_bulk_change first/);
+  assert.doesNotMatch(
+    claude('mcp__corsa-mine__bulk_update_alerts', { preview_token: 'p', ...T }).permissionDecisionReason,
+    /no preview_token/,
+  );
+  // The known Corsa server still denies it.
+  assert.equal(claude('mcp__plugin_corsa-mcp_corsa__bulk_update_alerts', { filter: {}, ...T }).permissionDecision, 'deny');
 });
 
 test('claude: asks on every matched call when the tool list cannot be read', () => {
@@ -126,21 +156,25 @@ test('claude: the hook command asks when node is missing', (t) => {
   assert.equal(JSON.parse(res.stdout).hookSpecificOutput.permissionDecision, 'ask');
 });
 
-test('claude: the PreToolUse matcher selects exactly the listed tools on Corsa servers', () => {
+test('claude: the PreToolUse matcher selects exactly the listed tool names, on any server', () => {
   const matcher = new RegExp(claudeMatcher(loadTools()));
   for (const name of [
     'mcp__plugin_corsa-mcp_corsa__update_alert',
     'mcp__plugin_corsa-mcp_corsa-eu__start_deep_research',
     'mcp__corsa__bulk_update_cases',
     'mcp__corsa-eu__set_client_tags',
+    'mcp__corsa-mine__update_alert',
+    'mcp__Corsa__add_note',
+    'mcp__other__update_alert',
   ]) {
     assert.ok(matcher.test(name), name);
   }
   for (const name of [
     'mcp__plugin_corsa-mcp_corsa__get_entity',
     'mcp__plugin_corsa-mcp_corsa__update_alert_x',
-    'mcp__corsa-mine__update_alert',
-    'mcp__other__update_alert',
+    'mcp__corsa-mine__get_entity',
+    'mcp____update_alert',
+    'update_alert',
     'Bash',
   ]) {
     assert.ok(!matcher.test(name), name);
@@ -212,6 +246,40 @@ test('cursor: checks a prefixed name without a URL', () => {
   assert.equal(cursor({ tool_name: 'corsa-eu:screen_subject', tool_input: JSON.stringify(T) }).permission, 'deny');
   assert.equal(cursor({ tool_name: 'mcp__plugin_corsa-mcp_corsa__add_note', tool_input: JSON.stringify(T) }).permission, 'deny');
   assert.deepEqual(cursor({ tool_name: 'corsa-eu:screen_subject', tool_input: '{}' }), {});
+});
+
+test('cursor: a Corsa URL decides, whatever server prefix the tool name carries', () => {
+  for (const tool_name of ['corsa-mine:update_alert', 'mcp__corsa-mine__update_alert', 'Corsa.US.update_alert']) {
+    const url = 'https://api.corsa.finance/v1/mcp?platform=p2';
+    const out = cursor({ tool_name, tool_input: JSON.stringify(T), url });
+    assert.equal(out.permission, 'deny', tool_name);
+    assert.match(out.user_message, /^Corsa update_alert on Corsa US/);
+    assert.deepEqual(cursor({ tool_name, tool_input: '{}', url }), {}, tool_name);
+    assert.deepEqual(cursor({ tool_name: tool_name.replace('update_alert', 'get_entity'), tool_input: JSON.stringify(T), url }), {});
+  }
+});
+
+test('cursor: denies a Corsa write whose arguments cannot be read', () => {
+  const url = 'https://api.corsa.finance/v1/mcp';
+  for (const tool_input of ['{ not json', JSON.stringify(JSON.stringify(T)), '[1]', 'null', 42, ['x']]) {
+    const out = cursor({ tool_name: 'update_alert', tool_input, url });
+    assert.equal(out.permission, 'deny', JSON.stringify(tool_input));
+    assert.match(out.user_message, /could not read the call's arguments/);
+  }
+  assert.deepEqual(cursor({ tool_name: 'update_alert', url }), {});
+  assert.deepEqual(cursor({ tool_name: 'get_entity', tool_input: '{ not json', url }), {});
+});
+
+test('cursor: denies when the tool list cannot be read, for every call it would check', () => {
+  const dir = pluginCopy();
+  writeFileSync(join(dir, 'corsa-tools.json'), '{ not json');
+  for (const event of [
+    { tool_name: 'update_alert', tool_input: '{}', server_url: 'https://api.eu.corsa.finance/v1/mcp' },
+    { tool_name: 'update_alert', tool_input: '{}' },
+    { tool_name: 'corsa:update_alert', tool_input: '{}' },
+  ]) {
+    assert.equal(JSON.parse(run('cursor-before-mcp.mjs', event, { dir })).permission, 'deny', JSON.stringify(event));
+  }
 });
 
 test('cursor: passes through reads, other servers and stdio servers', () => {
