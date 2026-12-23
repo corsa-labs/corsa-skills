@@ -349,6 +349,19 @@ test('cursor: sessionStart returns additional_context', () => {
 
 // --- corsa-tools.json check ------------------------------------------------------------
 
+test('config: Cursor gets the same servers as Claude Code, each with its own client ID', () => {
+  const servers = (file) => JSON.parse(readFileSync(join(PLUGIN, file), 'utf8')).mcpServers;
+  const manifest = JSON.parse(readFileSync(join(PLUGIN, '.cursor-plugin/plugin.json'), 'utf8'));
+  const cursorServers = servers(manifest.mcpServers);
+  const urls = (all) => Object.fromEntries(Object.entries(all).map(([name, server]) => [name, server.url]));
+  assert.deepEqual(urls(cursorServers), urls(servers('.mcp.json')));
+
+  const ids = Object.values(cursorServers).map((server) => server.auth.CLIENT_ID);
+  assert.ok(ids.every((id) => /^[A-Za-z0-9]{32}$/.test(id)));
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(Object.values(cursorServers).every((server) => !('CLIENT_SECRET' in server.auth)));
+});
+
 test('check: the committed tool list and matchers are consistent', () => {
   assert.deepEqual(checkHooks(), []);
 });
