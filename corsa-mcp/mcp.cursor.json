@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "corsa": {
+      "url": "https://api.corsa.finance/v1/mcp",
+      "auth": {
+        "CLIENT_ID": "JdmwwHzwlGe6aFDSUJmWBe6YcMkscMF9",
+        "scopes": ["openid", "profile", "email"]
+      }
+    },
+    "corsa-eu": {
+      "url": "https://api.eu.corsa.finance/v1/mcp",
+      "auth": {
+        "CLIENT_ID": "orGcnTdUdv8mzIy7ATvgehWuwlI0A5Qi",
+        "scopes": ["openid", "profile", "email"]
+      }
+    }
+  }
+}
