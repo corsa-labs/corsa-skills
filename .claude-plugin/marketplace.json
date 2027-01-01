@@ -9,11 +9,14 @@
   },
   "plugins": [
     {
-      "name": "corsa-mcp",
-      "source": "./corsa-mcp",
+      "name": "corsa-compliance",
+      "source": "./corsa-compliance",
       "description": "Connect to your Corsa platform through the Corsa MCP server (US and EU) and investigate alerts, cases, clients and transactions",
       "category": "productivity",
       "keywords": ["compliance", "aml", "kyc", "transaction-monitoring", "investigation", "mcp"]
     }
-  ]
+  ],
+  "renames": {
+    "corsa-mcp": "corsa-compliance"
+  }
 }

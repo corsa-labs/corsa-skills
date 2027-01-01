@@ -38,7 +38,7 @@ function forCursor(result, tool, label) {
   };
 }
 
-const CORSA_PREFIX = /^(?:mcp__)?(?:plugin_corsa-mcp_|corsa-mcp[:_-])?(corsa(?:-eu)?)(?:__|:|\.)(.+)$/;
+const CORSA_PREFIX = /^(?:mcp__)?(?:plugin_corsa-compliance_|corsa-compliance[:_-])?(corsa(?:-eu)?)(?:__|:|\.)(.+)$/;
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 
@@ -103,7 +103,7 @@ function check(event) {
     return {
       decision: 'deny',
       kind: 'unknown',
-      reason: `Corsa ${tool} on ${call.label} was blocked: the corsa-mcp plugin could not read the call's arguments to check it.`,
+      reason: `Corsa ${tool} on ${call.label} was blocked: the corsa-compliance plugin could not read the call's arguments to check it.`,
     };
   }
   return forCursor(decide(tools, tool, input ?? {}, call.label), tool, call.label);

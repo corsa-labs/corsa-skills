@@ -1,4 +1,4 @@
-// Shared logic for the corsa-mcp plugin hooks (Claude Code and Cursor).
+// Shared logic for the corsa-compliance plugin hooks (Claude Code and Cursor).
 // Node built-ins only: the hooks must run wherever the plugin is installed.
 
 import { readFileSync } from 'node:fs';
@@ -18,13 +18,13 @@ export const CORSA_HOSTS = {
 
 /**
  * Claude Code names MCP tools `mcp__<server>__<tool>`. The plugin's servers are
- * `plugin_corsa-mcp_corsa` and `plugin_corsa-mcp_corsa-eu`; a server the user added
+ * `plugin_corsa-compliance_corsa` and `plugin_corsa-compliance_corsa-eu`; a server the user added
  * as `corsa` or `corsa-eu` drops the plugin part. Those are the known Corsa servers.
  * A Corsa server the user added under another name (e.g. `corsa-mine` with `?platform=`)
  * can't be told apart by name, so the hook also checks listed tool names on every other
  * server, keyed on Corsa's `confirm_token` argument (see decideOther).
  */
-const CLAUDE_KNOWN = /^mcp__(?:plugin_corsa-mcp_)?(corsa(?:-eu)?)__(.+)$/;
+const CLAUDE_KNOWN = /^mcp__(?:plugin_corsa-compliance_)?(corsa(?:-eu)?)__(.+)$/;
 const CLAUDE_ANY = /^mcp__(.+)__(.+?)$/;
 
 const TOOL_NAME = /^[a-z][a-z0-9_]*$/;
@@ -231,7 +231,7 @@ export function fallbackAsk(tool, serverLabel, error) {
     decision: 'ask',
     kind: 'unknown',
     reason:
-      `Corsa ${tool} on ${serverLabel}: the corsa-mcp plugin could not read its tool list ` +
+      `Corsa ${tool} on ${serverLabel}: the corsa-compliance plugin could not read its tool list ` +
       `(${error?.message ?? error}), so it asks before every call it matched.`,
   };
 }
@@ -255,7 +255,7 @@ export function sessionContext(tools, servers = configuredServers(), client = 'C
   const spend = [...tools.spend].join(', ');
   const bulk = [...tools.bulk].join(', ');
   return [
-    `Corsa MCP plugin: this session has the Corsa MCP servers ${list}. Users sign in to the one for their region.`,
+    `Corsa plugin: this session has the Corsa MCP servers ${list}. Users sign in to the one for their region.`,
     '',
     `Write tools change records in the user's Corsa platform: ${write}. Spend tools run paid screening or research: ${spend}.`,
     'Before any write or spend call:',
