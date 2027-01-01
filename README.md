@@ -6,7 +6,7 @@ AI skills for integrating with the [Corsa](https://corsa.finance) compliance pla
 
 | Skill | Status | Description |
 |-------|--------|-------------|
-| **corsa-mcp** (plugin) | Available | Connects your AI tool to your Corsa platform through the Corsa MCP server, with the **corsa-case-investigation** skill for alerts, cases, clients and transactions |
+| **corsa-compliance** (plugin) | Available | Connects your AI tool to your Corsa platform through the Corsa MCP server, with the **corsa-case-investigation** skill for alerts, cases, clients and transactions |
 | **corsa-integration** | Available | Full API integration guide — SDK setup, authentication, data ingestion, webhooks |
 | **corsa-webhook-debugging** | Available | Debug webhook delivery, signature verification, and event handling |
 | **corsa-rule-authoring** | Available | Create and manage compliance rules via the SDK — conditions, aggregations, actions, evaluation |
@@ -16,9 +16,9 @@ AI skills for integrating with the [Corsa](https://corsa.finance) compliance pla
 | **corsa-workflow-authoring** | Available | Author no-code compliance workflows — triggers, node trees, conditions, variables, and deployment via workflow-builder MCP tools or REST API |
 | **corsa-workflow-scoping** | Available | Translate a compliance policy into a workflow description grounded in real Corsa workflow capabilities |
 
-## Corsa MCP plugin
+## Corsa compliance plugin
 
-The **corsa-mcp** plugin connects Cursor or Claude Code to your live Corsa platform through the [Corsa MCP server](https://docs.corsa.finance/api/mcp-server), adds the **corsa-case-investigation** skill, and adds hooks that ask you before any change runs (see [Writes and spends](#writes-and-spends); Cursor can't approve changes yet, see [Cursor](#cursor)). Your platform must have the MCP server turned on; ask your Corsa contact if it isn't.
+The **corsa-compliance** plugin connects Cursor or Claude Code to your live Corsa platform through the [Corsa MCP server](https://docs.corsa.finance/api/mcp-server), adds the **corsa-case-investigation** skill, and adds hooks that ask you before any change runs (see [Writes and spends](#writes-and-spends); Cursor can't approve changes yet, see [Cursor](#cursor)). Your platform must have the MCP server turned on; ask your Corsa contact if it isn't.
 
 ### Install
 
@@ -26,10 +26,10 @@ The **corsa-mcp** plugin connects Cursor or Claude Code to your live Corsa platf
 
   ```
   /plugin marketplace add corsa-labs/corsa-skills
-  /plugin install corsa-mcp@corsa-skills
+  /plugin install corsa-compliance@corsa-skills
   ```
 
-- **Cursor:** install **Corsa MCP** from the [Cursor Marketplace](https://cursor.com/marketplace). In Cursor you can investigate and see what a change would do, but you make changes and spends in the Corsa app or in Claude Code for now: see [Cursor](#cursor).
+- **Cursor:** install **Corsa** from the [Cursor Marketplace](https://cursor.com/marketplace). In Cursor you can investigate and see what a change would do, but you make changes and spends in the Corsa app or in Claude Code for now: see [Cursor](#cursor).
 
 ### Choose your region and sign in
 
@@ -58,16 +58,16 @@ The plugin will switch Cursor to a prompt once Cursor applies `ask`. Claude Code
 
 At the start of each session the plugin also tells the agent which Corsa servers are configured, and to check whether the platform is a sandbox or production before any change.
 
-The hooks need [Node.js](https://nodejs.org) on your `PATH`. Without it, Claude Code asks before every call of these tool names (with or without a token) but can't refuse a bulk call that has no preview, and Cursor blocks every matched write or spend call, because its hook is set to fail closed. The server refuses an unconfirmed or unpreviewed change either way. The tool names live in [`corsa-mcp/hooks/corsa-tools.json`](corsa-mcp/hooks/corsa-tools.json). After changing them, run `node corsa-mcp/hooks/check-corsa-tools.mjs --fix` and `node --test corsa-mcp/hooks/test/*.test.mjs`.
+The hooks need [Node.js](https://nodejs.org) on your `PATH`. Without it, Claude Code asks before every call of these tool names (with or without a token) but can't refuse a bulk call that has no preview, and Cursor blocks every matched write or spend call, because its hook is set to fail closed. The server refuses an unconfirmed or unpreviewed change either way. The tool names live in [`corsa-compliance/hooks/corsa-tools.json`](corsa-compliance/hooks/corsa-tools.json). After changing them, run `node corsa-compliance/hooks/check-corsa-tools.mjs --fix` and `node --test corsa-compliance/hooks/test/*.test.mjs`.
 
 ### Troubleshooting
 
 | Problem | What to do |
 |---|---|
 | Sign-in fails with a callback URL mismatch (Claude Code) | Update the plugin: its servers sign in on port 47320, the only local callback Corsa allows. A server you added yourself needs `--callback-port 47320` (see below). |
-| Cursor says it can't register with the server, or asks for a client ID | Update the plugin. For a server you added yourself, add the `auth` block of your region from [`corsa-mcp/mcp.cursor.json`](corsa-mcp/mcp.cursor.json): Corsa doesn't register new clients. The client ID is not a secret. |
+| Cursor says it can't register with the server, or asks for a client ID | Update the plugin. For a server you added yourself, add the `auth` block of your region from [`corsa-compliance/mcp.cursor.json`](corsa-compliance/mcp.cursor.json): Corsa doesn't register new clients. The client ID is not a secret. |
 | `401` or the sign-in fails | You may be signing in to the other region's server. Use `corsa` for app.corsa.finance and `corsa-eu` for app.eu.corsa.finance. |
-| Sign-in succeeds, then Claude Code says the server "rejected" the new credentials, or Cursor shows a `403`. Or you see the wrong platform | You belong to several platforms, and without `?platform=` the server connects you to your first one, which may not have the MCP server turned on. The plugin's server URLs are overwritten on every plugin update, so add your own server with your platform's id and disable the plugin's. Claude Code: `claude mcp add --scope user --transport http --callback-port 47320 corsa-mine "https://api.corsa.finance/v1/mcp?platform=<your platform id>"`. Cursor: add the same URL to `~/.cursor/mcp.json`, with the `auth` block of your region from [`corsa-mcp/mcp.cursor.json`](corsa-mcp/mcp.cursor.json). **Settings › Developers › Copilot MCP** in Corsa shows the URL with `platform` filled in. |
+| Sign-in succeeds, then Claude Code says the server "rejected" the new credentials, or Cursor shows a `403`. Or you see the wrong platform | You belong to several platforms, and without `?platform=` the server connects you to your first one, which may not have the MCP server turned on. The plugin's server URLs are overwritten on every plugin update, so add your own server with your platform's id and disable the plugin's. Claude Code: `claude mcp add --scope user --transport http --callback-port 47320 corsa-mine "https://api.corsa.finance/v1/mcp?platform=<your platform id>"`. Cursor: add the same URL to `~/.cursor/mcp.json`, with the `auth` block of your region from [`corsa-compliance/mcp.cursor.json`](corsa-compliance/mcp.cursor.json). **Settings › Developers › Copilot MCP** in Corsa shows the URL with `platform` filled in. |
 | `403` or no tools are listed, and you belong to one platform | The MCP server isn't turned on for your platform, or your role can't read that data. Ask your platform owner. |
 | A tool you expect is missing | Your platform owner chooses the allowed toolsets. A server of your own (as above) can narrow them with `?toolsets=`. |
 | Cursor says a Corsa change or spend "can't be approved from Cursor yet" | That's expected: Cursor doesn't show the plugin's permission prompt for MCP calls yet, so the plugin blocks the call that runs the change. Make the change in the Corsa app, or run it from Claude Code (see [Cursor](#cursor)). |

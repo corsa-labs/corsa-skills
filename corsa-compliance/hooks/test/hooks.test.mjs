@@ -1,7 +1,7 @@
-// Tests for the corsa-mcp hooks: run each script the way the client does, with sample
+// Tests for the corsa-compliance hooks: run each script the way the client does, with sample
 // stdin JSON, and check what it prints.
 //
-//   node --test corsa-mcp/hooks/test/
+//   node --test corsa-compliance/hooks/test/
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -39,7 +39,7 @@ const cursor = (event) => JSON.parse(run('cursor-before-mcp.mjs', { hook_event_n
 
 // A copy of the plugin to break on purpose.
 function pluginCopy() {
-  const dir = mkdtempSync(join(tmpdir(), 'corsa-mcp-hooks-'));
+  const dir = mkdtempSync(join(tmpdir(), 'corsa-compliance-hooks-'));
   cpSync(PLUGIN, dir, { recursive: true });
   return join(dir, 'hooks');
 }
@@ -49,14 +49,14 @@ function pluginCopy() {
 const T = { confirm_token: 'ct-1' };
 
 test('claude: the first call of a write tool (no confirm_token) passes through', () => {
-  assert.equal(claude('mcp__plugin_corsa-mcp_corsa__update_alert', { alertId: 'a1', status: 'CLOSED' }), null);
-  assert.equal(claude('mcp__plugin_corsa-mcp_corsa-eu__screen_wallet', { address: '0xabc' }), null);
-  assert.equal(claude('mcp__plugin_corsa-mcp_corsa__add_note', { text: 'x', confirm_token: '' }), null);
-  assert.equal(claude('mcp__plugin_corsa-mcp_corsa__add_note', { text: 'x', confirm_token: '  ' }), null);
+  assert.equal(claude('mcp__plugin_corsa-compliance_corsa__update_alert', { alertId: 'a1', status: 'CLOSED' }), null);
+  assert.equal(claude('mcp__plugin_corsa-compliance_corsa-eu__screen_wallet', { address: '0xabc' }), null);
+  assert.equal(claude('mcp__plugin_corsa-compliance_corsa__add_note', { text: 'x', confirm_token: '' }), null);
+  assert.equal(claude('mcp__plugin_corsa-compliance_corsa__add_note', { text: 'x', confirm_token: '  ' }), null);
 });
 
 test('claude: asks before a write tool call with a confirm_token on the plugin US server', () => {
-  const out = claude('mcp__plugin_corsa-mcp_corsa__update_alert', { alertId: 'a1', status: 'CLOSED', ...T });
+  const out = claude('mcp__plugin_corsa-compliance_corsa__update_alert', { alertId: 'a1', status: 'CLOSED', ...T });
   assert.equal(out.hookEventName, 'PreToolUse');
   assert.equal(out.permissionDecision, 'ask');
   assert.match(out.permissionDecisionReason, /update_alert/);
@@ -66,7 +66,7 @@ test('claude: asks before a write tool call with a confirm_token on the plugin U
 });
 
 test('claude: asks before a spend tool call with a confirm_token on the plugin EU server', () => {
-  const out = claude('mcp__plugin_corsa-mcp_corsa-eu__screen_wallet', { address: '0xabc', ...T });
+  const out = claude('mcp__plugin_corsa-compliance_corsa-eu__screen_wallet', { address: '0xabc', ...T });
   assert.equal(out.permissionDecision, 'ask');
   assert.match(out.permissionDecisionReason, /screen_wallet/);
   assert.match(out.permissionDecisionReason, /spend tool/);
@@ -81,7 +81,7 @@ test('claude: asks on a server the user added as corsa', () => {
 test('claude: denies a bulk tool without a preview_token, on either call', () => {
   for (const confirm of [{}, T]) {
     for (const input of [{}, { preview_token: '' }, { preview_token: '  ' }, { preview_token: 42 }]) {
-      const out = claude('mcp__plugin_corsa-mcp_corsa__bulk_update_alerts', { filter: {}, ...input, ...confirm });
+      const out = claude('mcp__plugin_corsa-compliance_corsa__bulk_update_alerts', { filter: {}, ...input, ...confirm });
       assert.equal(out.permissionDecision, 'deny');
       assert.match(out.permissionDecisionReason, /preview_bulk_change/);
     }
@@ -89,15 +89,15 @@ test('claude: denies a bulk tool without a preview_token, on either call', () =>
 });
 
 test('claude: a bulk tool with a preview_token passes the first call and asks on the confirmed one', () => {
-  assert.equal(claude('mcp__plugin_corsa-mcp_corsa-eu__bulk_update_cases', { preview_token: 'p1' }), null);
-  const out = claude('mcp__plugin_corsa-mcp_corsa-eu__bulk_update_cases', { preview_token: 'p1', ...T });
+  assert.equal(claude('mcp__plugin_corsa-compliance_corsa-eu__bulk_update_cases', { preview_token: 'p1' }), null);
+  const out = claude('mcp__plugin_corsa-compliance_corsa-eu__bulk_update_cases', { preview_token: 'p1', ...T });
   assert.equal(out.permissionDecision, 'ask');
 });
 
 test('claude: passes through reads, other servers and other tools', () => {
   // Reads pass even with a confirm_token; listed tools on other servers pass without one.
-  assert.equal(claude('mcp__plugin_corsa-mcp_corsa__get_entity', { id: 'x', ...T }), null);
-  assert.equal(claude('mcp__plugin_corsa-mcp_corsa__preview_bulk_change', { ...T }), null);
+  assert.equal(claude('mcp__plugin_corsa-compliance_corsa__get_entity', { id: 'x', ...T }), null);
+  assert.equal(claude('mcp__plugin_corsa-compliance_corsa__preview_bulk_change', { ...T }), null);
   assert.equal(claude('mcp__corsa-mine__get_entity', { id: 'x', ...T }), null);
   assert.equal(claude('mcp__other__update_alert', { id: 'x' }), null);
   assert.equal(claude('mcp__plugin_other_corsa__add_note', { text: 'x' }), null);
@@ -130,14 +130,14 @@ test('claude: a bulk tool on another server asks, not denies, without a preview_
     /no preview_token/,
   );
   // The known Corsa server still denies it.
-  assert.equal(claude('mcp__plugin_corsa-mcp_corsa__bulk_update_alerts', { filter: {}, ...T }).permissionDecision, 'deny');
+  assert.equal(claude('mcp__plugin_corsa-compliance_corsa__bulk_update_alerts', { filter: {}, ...T }).permissionDecision, 'deny');
 });
 
 test('claude: asks on every matched call when the tool list cannot be read', () => {
   const dir = pluginCopy();
   writeFileSync(join(dir, 'corsa-tools.json'), '{ not json');
   const out = JSON.parse(
-    run('claude-pre-tool-use.mjs', { tool_name: 'mcp__plugin_corsa-mcp_corsa__update_alert', tool_input: {} }, { dir }),
+    run('claude-pre-tool-use.mjs', { tool_name: 'mcp__plugin_corsa-compliance_corsa__update_alert', tool_input: {} }, { dir }),
   ).hookSpecificOutput;
   assert.equal(out.permissionDecision, 'ask');
   assert.match(out.permissionDecisionReason, /could not read its tool list/);
@@ -148,7 +148,7 @@ test('claude: the hook command asks when node is missing', (t) => {
   const config = JSON.parse(readFileSync(join(HOOKS, 'claude-code.json'), 'utf8'));
   const command = config.hooks.PreToolUse[0].hooks[0].command;
   const res = spawnSync('/bin/sh', ['-c', command], {
-    input: JSON.stringify({ tool_name: 'mcp__plugin_corsa-mcp_corsa__update_alert' }),
+    input: JSON.stringify({ tool_name: 'mcp__plugin_corsa-compliance_corsa__update_alert' }),
     encoding: 'utf8',
     env: { PATH: '/usr/bin:/bin', CLAUDE_PLUGIN_ROOT: PLUGIN },
   });
@@ -159,8 +159,8 @@ test('claude: the hook command asks when node is missing', (t) => {
 test('claude: the PreToolUse matcher selects exactly the listed tool names, on any server', () => {
   const matcher = new RegExp(claudeMatcher(loadTools()));
   for (const name of [
-    'mcp__plugin_corsa-mcp_corsa__update_alert',
-    'mcp__plugin_corsa-mcp_corsa-eu__start_deep_research',
+    'mcp__plugin_corsa-compliance_corsa__update_alert',
+    'mcp__plugin_corsa-compliance_corsa-eu__start_deep_research',
     'mcp__corsa__bulk_update_cases',
     'mcp__corsa-eu__set_client_tags',
     'mcp__corsa-mine__update_alert',
@@ -170,8 +170,8 @@ test('claude: the PreToolUse matcher selects exactly the listed tool names, on a
     assert.ok(matcher.test(name), name);
   }
   for (const name of [
-    'mcp__plugin_corsa-mcp_corsa__get_entity',
-    'mcp__plugin_corsa-mcp_corsa__update_alert_x',
+    'mcp__plugin_corsa-compliance_corsa__get_entity',
+    'mcp__plugin_corsa-compliance_corsa__update_alert_x',
     'mcp__corsa-mine__get_entity',
     'mcp____update_alert',
     'update_alert',
@@ -244,7 +244,7 @@ test('cursor: denies a matched Corsa call when the tool list cannot be read', ()
 
 test('cursor: checks a prefixed name without a URL', () => {
   assert.equal(cursor({ tool_name: 'corsa-eu:screen_subject', tool_input: JSON.stringify(T) }).permission, 'deny');
-  assert.equal(cursor({ tool_name: 'mcp__plugin_corsa-mcp_corsa__add_note', tool_input: JSON.stringify(T) }).permission, 'deny');
+  assert.equal(cursor({ tool_name: 'mcp__plugin_corsa-compliance_corsa__add_note', tool_input: JSON.stringify(T) }).permission, 'deny');
   assert.deepEqual(cursor({ tool_name: 'corsa-eu:screen_subject', tool_input: '{}' }), {});
 });
 

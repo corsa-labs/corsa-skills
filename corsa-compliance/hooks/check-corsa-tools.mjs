@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// CI check for the corsa-mcp hooks: corsa-tools.json is valid (every bulk tool is also a
+// CI check for the corsa-compliance hooks: corsa-tools.json is valid (every bulk tool is also a
 // write tool, no name twice, no tool both write and spend), and the matchers in
 // claude-code.json and cursor.json are the ones generated from it, and the Cursor hook
 // fails closed.
 //
-//   node corsa-mcp/hooks/check-corsa-tools.mjs        # check, exit 1 on a problem
-//   node corsa-mcp/hooks/check-corsa-tools.mjs --fix  # rewrite the two matchers
+//   node corsa-compliance/hooks/check-corsa-tools.mjs        # check, exit 1 on a problem
+//   node corsa-compliance/hooks/check-corsa-tools.mjs --fix  # rewrite the two matchers
 
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';

@@ -1,5 +1,5 @@
 {
-  "$comment": "Corsa MCP tools that change records (write) or use paid credits (spend). The hooks ask the user before each one runs; bulk tools also need a preview_token from preview_bulk_change. Every bulk tool must also be a write tool. After editing, run: node corsa-mcp/hooks/check-corsa-tools.mjs --fix",
+  "$comment": "Corsa MCP tools that change records (write) or use paid credits (spend). The hooks ask the user before each one runs; bulk tools also need a preview_token from preview_bulk_change. Every bulk tool must also be a write tool. After editing, run: node corsa-compliance/hooks/check-corsa-tools.mjs --fix",
   "write": [
     "update_alert",
     "bulk_update_alerts",
